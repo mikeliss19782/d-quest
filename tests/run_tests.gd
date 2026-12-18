@@ -15,6 +15,11 @@ func _init() -> void:
 	_test_reroll()
 	_test_sprites()
 	_test_big_worlds()
+	_test_wrapping()
+	_test_continents()
+	_test_regions()
+	_test_kept_regions()
+	_test_huge_world()
 	print("Done in %d ms, %d failure(s)." % [Time.get_ticks_msec() - t0, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -71,10 +76,15 @@ func _test_reachability() -> void:
 func _flood(map: Dictionary, from: Vector2i) -> Dictionary:
 	var seen := {from: true}
 	var stack: Array = [from]
+	var wrap: String = map.get("wrap", "border")
 	while not stack.is_empty():
 		var c: Vector2i = stack.pop_back()
 		for d: Vector2i in WorldGen.DIRS:
 			var n: Vector2i = c + d
+			if wrap != "border":
+				n.x = posmod(n.x, int(map["width"]))
+				if wrap == "torus":
+					n.y = posmod(n.y, int(map["height"]))
 			if seen.has(n):
 				continue
 			var ch := GameData.tile_at(map, n.x, n.y)
@@ -181,3 +191,182 @@ func _test_big_worlds() -> void:
 				roads_ok = false
 	check(roads_ok, "every road tile on the giant world is walkable")
 	check(gow["roads"].size() == gow["sites"].size() - 1, "roads join all sites into one network")
+
+
+func _test_wrapping() -> void:
+	print("Edge wrapping")
+	for mode in ["globe", "torus", "border"]:
+		var gd := GameGenerator.generate(808, {"edges": mode})
+		var ow := gd.get_map("overworld")
+		var w: int = ow["width"]
+		var h: int = ow["height"]
+		var x_wraps := GameData.tile_at(ow, -1, 10) == GameData.tile_at(ow, w - 1, 10)
+		var y_wraps := GameData.tile_at(ow, 10, -1) == GameData.tile_at(ow, 10, h - 1) and GameData.tile_at(ow, 10, -1) != ""
+		match mode:
+			"globe": check(x_wraps and GameData.tile_at(ow, 10, -1) == "", "globe: east and west join, north and south are edges")
+			"torus": check(x_wraps and y_wraps, "torus: every edge joins")
+			"border": check(GameData.tile_at(ow, -1, 10) == "", "border: edges are hard")
+		var reach := _flood(ow, Vector2i(gd.data["world"]["start"]["x"], gd.data["world"]["start"]["y"]))
+		var all_ok := true
+		for site: Dictionary in ow["sites"]:
+			all_ok = all_ok and reach.has(Vector2i(site["x"], site["y"]))
+		check(all_ok, "%s: all sites reachable" % mode)
+	# Terrain is seamless across the wrap: neighbors across the seam match about as often as inside.
+	var gd2 := GameGenerator.generate(909, {"world_width": 512, "world_height": 512, "edges": "torus", "rivers": 0, "lakes": 0})
+	var ow2 := gd2.get_map("overworld")
+	var same_seam := 0
+	var same_mid := 0
+	for y in 512:
+		same_seam += 1 if GameData.tile_at(ow2, 511, y) == GameData.tile_at(ow2, 0, y) else 0
+		same_mid += 1 if GameData.tile_at(ow2, 255, y) == GameData.tile_at(ow2, 256, y) else 0
+	check(same_seam > same_mid * 0.7, "seam looks continuous (%d vs %d matching neighbors)" % [same_seam, same_mid])
+
+
+## Flood fill that also follows warps that stay on the overworld (shrines).
+func _flood_warps(map: Dictionary, from: Vector2i) -> Dictionary:
+	var seen := _flood(map, from)
+	var done := {}
+	var grew := true
+	while grew:
+		grew = false
+		for wp: Dictionary in map["warps"]:
+			var key := Vector2i(wp["x"], wp["y"])
+			if wp["target_map"] == map["id"] and seen.has(key) and not done.has(key):
+				done[key] = true
+				var t := Vector2i(wp["tx"], wp["ty"])
+				if not seen.has(t):
+					seen.merge(_flood(map, t))
+					grew = true
+	return seen
+
+
+func _test_continents() -> void:
+	print("Continents")
+	var gd := GameGenerator.generate(2468, {"world_width": 512, "world_height": 512, "shape": "continents", "continents": 4})
+	var ow := gd.get_map("overworld")
+	var shrines: Array = ow["sites"].filter(func(s: Dictionary) -> bool: return s["kind"] == "shrine")
+	check(shrines.size() >= 2, "%d warp shrines link the continents" % shrines.size())
+	var start: Dictionary = gd.data["world"]["start"]
+	var plain := _flood(ow, Vector2i(start["x"], start["y"]))
+	var full := _flood_warps(ow, Vector2i(start["x"], start["y"]))
+	var walk_only := 0
+	var with_warps := 0
+	for s: Dictionary in ow["sites"]:
+		walk_only += 1 if plain.has(Vector2i(s["x"], s["y"])) else 0
+		with_warps += 1 if full.has(Vector2i(s["x"], s["y"])) else 0
+	check(walk_only < ow["sites"].size(), "the sea really separates continents (%d of %d sites on foot)" % [walk_only, ow["sites"].size()])
+	check(with_warps == ow["sites"].size(), "every site reachable using the shrines")
+
+
+func _test_regions() -> void:
+	print("Regions and danger ranks")
+	var gd := GameGenerator.generate(1357, {"world_width": 1024, "world_height": 1024, "regions": 12, "start_difficulty": 3, "max_difficulty": 40})
+	var ow := gd.get_map("overworld")
+	check(ow["regions"].size() == 12, "12 named regions")
+	var names := {}
+	var ok := true
+	for r: Dictionary in ow["regions"]:
+		names[r["name"]] = true
+		ok = ok and int(r["difficulty"]) >= 3 and int(r["difficulty"]) <= 40
+	check(names.size() == 12 and ok, "unique names, ranks within 3-40")
+	var start: Dictionary = gd.data["world"]["start"]
+	check(EncounterGen.rank_at(ow, start["x"], start["y"]) == 3, "start region has the start rank")
+	var hard := 0
+	for r: Dictionary in ow["regions"]:
+		if int(r["difficulty"]) >= 30:
+			hard += 1
+	check(hard >= 1, "some regions are dangerous")
+
+
+func _region_cells(map: Dictionary, i: int) -> Dictionary:
+	var s := WorldSampler.for_map(map)
+	var out := {}
+	var r: Dictionary = map["regions"][i]
+	var rad := 141
+	for dy in range(-rad, rad, 3):
+		for dx in range(-rad, rad, 3):
+			var c := s.wrap_cell(Vector2i(int(r["x"]) + dx, int(r["y"]) + dy))
+			if s.inside(c) and s.region_at(c.x, c.y) == i:
+				out[Vector2i(dx, dy)] = s.natural(c.x, c.y)
+	return out
+
+
+func _find_region(map: Dictionary, nm: String) -> int:
+	for i in map["regions"].size():
+		if map["regions"][i]["name"] == nm:
+			return i
+	return -1
+
+
+func _same_land(a: Dictionary, map: Dictionary, i: int) -> float:
+	var b := _region_cells(map, i)
+	var same := 0
+	for k: Vector2i in a:
+		same += 1 if b.get(k, "") == a[k] else 0
+	return float(same) / maxf(1.0, a.size())
+
+
+func _test_kept_regions() -> void:
+	print("Lock a region and reroll the rest")
+	var gd := GameGenerator.generate(4242, {"world_width": 512, "world_height": 512})
+	var ow := gd.get_map("overworld")
+	var i := 1
+	var nm: String = ow["regions"][i]["name"]
+	var before := _region_cells(ow, i)
+	ow["regions"][i]["locked"] = true
+	GameData.set_tile(ow, int(ow["regions"][i]["x"]), int(ow["regions"][i]["y"]), "T") # a hand edit inside it
+	before[Vector2i.ZERO] = "T"
+	var gd2 := WorldBuilder.rebuild(gd, 999)
+	var ow2 := gd2.get_map("overworld")
+	var j := _find_region(ow2, nm)
+	check(j >= 0 and ow2["regions"][j]["locked"] and ow2["regions"][j]["x"] == ow["regions"][i]["x"], "kept region is in the new world at the same spot")
+	check(before.size() > 50 and _same_land(before, ow2, j) == 1.0, "its %d sampled tiles are identical (hand edit included)" % before.size())
+	check(gd2.title() != gd.title() or gd2.data["lore"]["summary"] != gd.data["lore"]["summary"], "the rest of the world is new")
+	var start: Dictionary = gd2.data["world"]["start"]
+	var reach := _flood(ow2, Vector2i(start["x"], start["y"]))
+	var all_ok := true
+	for site: Dictionary in ow2["sites"]:
+		all_ok = all_ok and reach.has(Vector2i(site["x"], site["y"]))
+	check(all_ok, "all sites still reachable")
+	var back := GameData.from_json(gd2.to_json())
+	check(_same_land(before, back.get_map("overworld"), j) == 1.0, "kept region survives save and load")
+
+	# Move it somewhere new on another reroll.
+	ow2["regions"][j]["keep_at"] = "move"
+	var gd3 := WorldBuilder.rebuild(gd2, 31415)
+	var ow3 := gd3.get_map("overworld")
+	var k := _find_region(ow3, nm)
+	var moved: bool = k >= 0 and (ow3["regions"][k]["x"] != ow["regions"][i]["x"] or ow3["regions"][k]["y"] != ow["regions"][i]["y"])
+	check(moved and _same_land(before, ow3, k) == 1.0, "moved region keeps its land at a new spot")
+
+	# Library: save it, then drop it into a bigger, different world.
+	var path := AssetLibrary.save_region(RegionStamp.make(ow3, k))
+	check(path != "" and AssetLibrary.list().any(func(e: Dictionary) -> bool: return e["path"] == path), "saved to the region library")
+	var other := GameGenerator.generate(5, {"world_width": 1024, "world_height": 1024, "edges": "border"})
+	var gd4 := WorldBuilder.add_kept_region(other, AssetLibrary.load_asset(path), "move")
+	var ow4 := gd4.get_map("overworld")
+	var m := _find_region(ow4, nm)
+	check(m >= 0 and _same_land(before, ow4, m) == 1.0, "library region placed into another world intact")
+	AssetLibrary.delete(path)
+
+
+func _test_huge_world() -> void:
+	print("Huge worlds are generated on the fly")
+	var t0 := Time.get_ticks_msec()
+	var gd := GameGenerator.generate(64, {"world_width": 128000, "world_height": 128000})
+	var ms := Time.get_ticks_msec() - t0
+	var ow := gd.get_map("overworld")
+	check(ms < 20000, "128000x128000 world generated in %d ms" % ms)
+	var json_kb := gd.to_json().length() / 1024
+	check(json_kb < 8000, "and saves in %d KB" % json_kb)
+	var start: Dictionary = gd.data["world"]["start"]
+	var t1 := Time.get_ticks_msec()
+	for y in 32:
+		for x in 32:
+			GameData.tile_at(ow, start["x"] + x, start["y"] + y)
+	check(Time.get_ticks_msec() - t1 < 1500, "a 32x32 chunk near the start draws in %d ms" % (Time.get_ticks_msec() - t1))
+	var first_road: Array = ow["roads"][0]
+	var ok := true
+	for p: Vector2i in WorldSampler.road_cells(Vector2i(first_road[0], first_road[1]), Vector2i(first_road[2], first_road[3])):
+		ok = ok and ContentDB.is_walkable_char(GameData.tile_at(ow, p.x, p.y))
+	check(ok, "a %d-tile road across it is walkable" % WorldSampler.road_cells(Vector2i(first_road[0], first_road[1]), Vector2i(first_road[2], first_road[3])).size())

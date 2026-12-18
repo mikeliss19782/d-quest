@@ -64,3 +64,14 @@ static func char_of(id: String) -> String:
 
 static func is_walkable_char(c: String) -> bool:
 	return tile_by_char(c).get("walkable", false)
+
+
+static func region_themes() -> Array:
+	return load_json("res://data/region_themes.json").get("themes", [])
+
+
+static func region_theme(id: String) -> Dictionary:
+	for t: Dictionary in region_themes():
+		if t["id"] == id:
+			return t
+	return {}

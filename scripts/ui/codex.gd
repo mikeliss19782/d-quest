@@ -62,6 +62,14 @@ func _make_pages() -> void:
 	if sites.size() > 60:
 		fac += "...and %d more\n" % (sites.size() - 60)
 	_pages.append({"title": "Factions & Places", "text": fac})
+	var regions: Array = gd.get_map("overworld").get("regions", [])
+	if not regions.is_empty():
+		var reg := "[color=#3cbcfc]Regions[/color] (danger rank 1-50)\n"
+		var sorted: Array = regions.duplicate()
+		sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["difficulty"]) < int(b["difficulty"]))
+		for r: Dictionary in sorted:
+			reg += "Rank %d  %s (%s)\n" % [int(r["difficulty"]), r["name"], ContentDB.region_theme(r.get("theme", "")).get("label", "")]
+		_pages.append({"title": "Regions", "text": reg})
 	var heroes := ""
 	for c: Dictionary in gd.data["characters"]:
 		heroes += "[color=#f8b800]%s[/color]  %s\n" % [c["name"], c["class"]]

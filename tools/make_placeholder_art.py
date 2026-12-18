@@ -146,6 +146,13 @@ def tiles():
     d.ellipse((2, 1, 13, 11), fill=P["dgreen"]); d.ellipse((4, 2, 10, 7), fill=P["green"])
     d.rectangle((7, 11, 8, 14), fill=P["brown"])
     out.append(img)
+    # 24 warp shrine (links continents; ships come later)
+    img, d = new_tile("lgreen")
+    d.rectangle((2, 11, 13, 14), fill=P["lgrey"], outline=P["grey"])
+    d.rectangle((4, 3, 5, 11), fill=P["lgrey"]); d.rectangle((10, 3, 11, 11), fill=P["lgrey"])
+    d.rectangle((3, 2, 12, 3), fill=P["grey"])
+    d.ellipse((6, 5, 9, 9), fill=P["lblue"], outline=P["purple"])
+    out.append(img)
 
     cols = 8
     rows = (len(out) + cols - 1) // cols

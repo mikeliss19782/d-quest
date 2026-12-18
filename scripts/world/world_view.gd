@@ -3,8 +3,17 @@ extends Node2D
 ## The walking part of the game: draws the current map, moves the hero
 ## tile by tile, handles NPCs, talking, warps between maps, and random
 ## encounters. Everything it shows comes from the GameData dictionary.
+##
+## Wrapped worlds: the hero's cell is allowed to run past the edge (x = -1,
+## x = width...) and every tile lookup wraps it back, so walking across the
+## seam is seamless. Tiles are drawn relative to an origin near the hero,
+## which keeps screen positions small even on a 128000-wide world.
+##
+## Play Test mode (started from the builder) drops you at any spot and the
+## menu offers "Back to Builder" instead of saving.
 
 signal quit_to_title
+signal back_to_builder
 
 const TILE := 16
 const STEP_TIME := 0.14
@@ -13,6 +22,8 @@ const PEOPLE_TEX := "res://assets/sprites/people.png"
 const CHUNK := 32
 const CHUNK_RADIUS := 1
 const STREAM_ABOVE := 160 * 160
+## Re-center the drawing origin after walking this far (keeps numbers small).
+const RECENTER := 2048
 
 var gd: GameData
 var map: Dictionary
@@ -35,6 +46,12 @@ var _streaming := false
 var _chunks: Dictionary = {} # Vector2i chunk -> true
 var _chunk_queue: Array = []
 var _path: Array = [] # cells to walk to after a mouse click
+var _origin := Vector2i.ZERO # world cell drawn at screen position 0,0
+var _wrap_x := false
+var _wrap_y := false
+var test_start: Dictionary = {} # set = Play Test mode
+var _status_cell := Vector2i(-99999, -99999)
+var _status_region := ""
 
 var _ui := CanvasLayer.new()
 var _dialog := DialogBox.new()
@@ -47,8 +64,9 @@ var _status_label := RetroTheme.label("")
 var _menu_button: Control
 
 
-func _init(p_gd: GameData) -> void:
+func _init(p_gd: GameData, p_test_start: Dictionary = {}) -> void:
 	gd = p_gd
+	test_start = p_test_start
 
 
 func _ready() -> void:
@@ -67,6 +85,8 @@ func _ready() -> void:
 	_setup_ui()
 	var save: Dictionary = gd.data.get("save", {})
 	var start: Dictionary = save if save.has("map") else gd.data["world"]["start"]
+	if not test_start.is_empty():
+		start = test_start
 	load_map(start["map"], Vector2i(start["x"], start["y"]))
 
 
@@ -126,8 +146,11 @@ func _setup_ui() -> void:
 	root.add_child(mb)
 	_menu_button = mb
 
-	_menu = RetroMenu.new(["Codex", "Save", "Title Screen", "Quit Game", "Close"])
-	_menu.position = Vector2(196, 8)
+	var items := ["Codex", "Save", "Title Screen", "Quit Game", "Close"]
+	if not test_start.is_empty():
+		items = ["Codex", "Back to Builder", "Quit Game", "Close"]
+	_menu = RetroMenu.new(items)
+	_menu.position = Vector2(176 if not test_start.is_empty() else 196, 8)
 	_menu.visible = false
 	_menu.chosen.connect(_on_menu)
 	_menu.cancelled.connect(func() -> void: _menu.visible = false)
@@ -151,7 +174,11 @@ func load_map(id: String, cell: Vector2i) -> void:
 	_chunks.clear()
 	_chunk_queue.clear()
 	_path.clear()
-	_streaming = int(map["width"]) * int(map["height"]) > STREAM_ABOVE
+	var wrap: String = map.get("wrap", "border")
+	_wrap_x = wrap == "globe" or wrap == "torus"
+	_wrap_y = wrap == "torus"
+	_streaming = int(map["width"]) * int(map["height"]) > STREAM_ABOVE or _wrap_x or _wrap_y
+	_origin = cell if _streaming else Vector2i.ZERO
 	if not _streaming:
 		_draw_rect(Rect2i(0, 0, int(map["width"]), int(map["height"])))
 	for n: Node in _npc_nodes.values():
@@ -167,20 +194,53 @@ func load_map(id: String, cell: Vector2i) -> void:
 		s.z_index = 1
 		add_child(s)
 		var c := Vector2i(npc["x"], npc["y"])
-		s.position = Vector2(c * TILE)
+		s.position = _px(c)
 		_npc_nodes[npc["id"]] = s
 		_npc_cells[npc["id"]] = c
 	player_cell = cell
-	_player.position = Vector2(cell * TILE)
+	_player.position = _px(cell)
 	if _streaming:
 		_update_chunks(true)
-	_camera.limit_left = 0
-	_camera.limit_top = 0
-	_camera.limit_right = int(map["width"]) * TILE
-	_camera.limit_bottom = int(map["height"]) * TILE
+	_set_camera_limits()
 	_camera.reset_smoothing()
 	_show_banner(str(map["name"]))
 	_update_sprites()
+
+
+## Screen position of a world cell.
+func _px(c: Vector2i) -> Vector2:
+	return Vector2((c - _origin) * TILE)
+
+
+## The cell folded back into the map on wrapped edges (for warps, saving...).
+func _norm(c: Vector2i) -> Vector2i:
+	if _wrap_x:
+		c.x = posmod(c.x, int(map["width"]))
+	if _wrap_y:
+		c.y = posmod(c.y, int(map["height"]))
+	return c
+
+
+func _set_camera_limits() -> void:
+	var big := 100000000
+	_camera.limit_left = -big if _wrap_x else -_origin.x * TILE
+	_camera.limit_right = big if _wrap_x else (int(map["width"]) - _origin.x) * TILE
+	_camera.limit_top = -big if _wrap_y else -_origin.y * TILE
+	_camera.limit_bottom = big if _wrap_y else (int(map["height"]) - _origin.y) * TILE
+
+
+## Moves the drawing origin to the hero and redraws (after long walks).
+func _recenter() -> void:
+	_origin = player_cell
+	_tilemap.clear()
+	_chunks.clear()
+	_chunk_queue.clear()
+	_player.position = _px(player_cell)
+	for id: String in _npc_nodes:
+		(_npc_nodes[id] as Sprite2D).position = _px(_npc_cells[id])
+	_update_chunks(true)
+	_set_camera_limits()
+	_camera.reset_smoothing()
 
 
 func _draw_rect(r: Rect2i) -> void:
@@ -188,18 +248,22 @@ func _draw_rect(r: Rect2i) -> void:
 	for y in range(r.position.y, r.end.y):
 		for x in range(r.position.x, r.end.x):
 			var a := int(ContentDB.tile_by_char(GameData.tile_at(map, x, y)).get("atlas", 0))
-			_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(a % cols, a / cols))
+			_tilemap.set_cell(Vector2i(x, y) - _origin, 0, Vector2i(a % cols, a / cols))
 
 
 ## Queues the chunks around the hero and drops far-away ones.
 ## now = draw them immediately (used when arriving on a map).
 func _update_chunks(now: bool = false) -> void:
-	var c := Vector2i(player_cell.x / CHUNK, player_cell.y / CHUNK)
+	var c := Vector2i(floori(player_cell.x / float(CHUNK)), floori(player_cell.y / float(CHUNK)))
 	var max_c := Vector2i((int(map["width"]) - 1) / CHUNK, (int(map["height"]) - 1) / CHUNK)
 	for dy in range(-CHUNK_RADIUS, CHUNK_RADIUS + 1):
 		for dx in range(-CHUNK_RADIUS, CHUNK_RADIUS + 1):
 			var k := c + Vector2i(dx, dy)
-			if k.x < 0 or k.y < 0 or k.x > max_c.x or k.y > max_c.y or _chunks.has(k):
+			if _chunks.has(k):
+				continue
+			if not _wrap_x and (k.x < 0 or k.x > max_c.x):
+				continue
+			if not _wrap_y and (k.y < 0 or k.y > max_c.y):
 				continue
 			_chunks[k] = true
 			if now:
@@ -212,11 +276,18 @@ func _update_chunks(now: bool = false) -> void:
 			_chunk_queue.erase(k)
 			for y in range(k.y * CHUNK, (k.y + 1) * CHUNK):
 				for x in range(k.x * CHUNK, (k.x + 1) * CHUNK):
-					_tilemap.erase_cell(Vector2i(x, y))
+					_tilemap.erase_cell(Vector2i(x, y) - _origin)
 
 
 func _draw_chunk(k: Vector2i) -> void:
-	var r := Rect2i(k * CHUNK, Vector2i(CHUNK, CHUNK)).intersection(Rect2i(0, 0, int(map["width"]), int(map["height"])))
+	var r := Rect2i(k * CHUNK, Vector2i(CHUNK, CHUNK))
+	# Clip to the map on hard edges; wrapped edges draw the other side.
+	var w := int(map["width"])
+	var h := int(map["height"])
+	if not _wrap_x:
+		r = r.intersection(Rect2i(0, r.position.y, w, r.size.y))
+	if not _wrap_y:
+		r = r.intersection(Rect2i(r.position.x, 0, r.size.x, h))
 	_draw_rect(r)
 
 
@@ -260,8 +331,16 @@ func _process(delta: float) -> void:
 	_status.visible = not _ui_busy() and not _moving and map_id == "overworld"
 	_menu_button.visible = not _ui_busy()
 	if _status.visible:
-		var tile: Dictionary = ContentDB.tile_by_char(GameData.tile_at(map, player_cell.x, player_cell.y))
-		_status_label.text = "%s\n%d,%d %s" % [gd.get_character("hero").get("name", "Hero"), player_cell.x, player_cell.y, tile.get("id", "")]
+		var nc := _norm(player_cell)
+		if nc != _status_cell:
+			_status_cell = nc
+			_status_region = ""
+			var regions: Array = map.get("regions", [])
+			var ri := WorldSampler.for_map(map).region_at(nc.x, nc.y) if not regions.is_empty() else -1
+			if ri >= 0:
+				_status_region = "\n%s  Rank %d" % [regions[ri]["name"], int(regions[ri].get("difficulty", 1))]
+		var tile: Dictionary = ContentDB.tile_by_char(GameData.tile_at(map, nc.x, nc.y))
+		_status_label.text = "%s%s\n%d,%d %s" % [gd.get_character("hero").get("name", "Hero"), " (TEST)" if not test_start.is_empty() else "", nc.x, nc.y, tile.get("id", "")] + _status_region
 	if not _chunk_queue.is_empty():
 		_draw_chunk(_chunk_queue.pop_front()) # one chunk per frame keeps walking smooth
 	if _ui_busy():
@@ -304,7 +383,8 @@ func _update_sprites() -> void:
 
 func _try_move(dir: Vector2i) -> void:
 	var target := player_cell + dir
-	var outside := target.x < 0 or target.y < 0 or target.x >= int(map["width"]) or target.y >= int(map["height"])
+	var outside := (not _wrap_x and (target.x < 0 or target.x >= int(map["width"]))) or \
+		(not _wrap_y and (target.y < 0 or target.y >= int(map["height"])))
 	if outside:
 		var ex: Variant = map.get("exit")
 		if ex is Dictionary:
@@ -315,16 +395,20 @@ func _try_move(dir: Vector2i) -> void:
 	_moving = true
 	player_cell = target
 	var tw := create_tween()
-	tw.tween_property(_player, "position", Vector2(target * TILE), STEP_TIME)
+	tw.tween_property(_player, "position", _px(target), STEP_TIME)
 	tw.finished.connect(_on_step_done)
 
 
 func _on_step_done() -> void:
 	_moving = false
 	if _streaming:
-		_update_chunks()
+		if absi(player_cell.x - _origin.x) > RECENTER or absi(player_cell.y - _origin.y) > RECENTER:
+			_recenter()
+		else:
+			_update_chunks()
+	var here := _norm(player_cell)
 	for w: Dictionary in map.get("warps", []):
-		if int(w["x"]) == player_cell.x and int(w["y"]) == player_cell.y:
+		if int(w["x"]) == here.x and int(w["y"]) == here.y:
 			load_map(w["target_map"], Vector2i(w["tx"], w["ty"]))
 			return
 	if _maybe_encounter():
@@ -369,7 +453,7 @@ func _wander_npcs() -> void:
 			continue
 		_npc_facing[id] = _dir_to_facing(d)
 		_npc_cells[id] = to
-		create_tween().tween_property(_npc_nodes[id], "position", Vector2(to * TILE), 0.25)
+		create_tween().tween_property(_npc_nodes[id], "position", _px(to), 0.25)
 
 
 func _dir_to_facing(d: Vector2i) -> int:
@@ -398,7 +482,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var world_pos: Vector2 = get_canvas_transform().affine_inverse() * (event as InputEventMouseButton).position
-			_click_cell(Vector2i((world_pos / TILE).floor()))
+			_click_cell(Vector2i((world_pos / TILE).floor()) + _origin)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_open_menu()
 	elif event.is_action_pressed("open_codex"):
@@ -490,10 +574,14 @@ func _on_menu(_i: int, item: String) -> void:
 		"Codex":
 			_codex.visible = true
 		"Save":
-			gd.data["save"] = {"map": map_id, "x": player_cell.x, "y": player_cell.y}
-			var err := gd.save_to(gd.default_save_path())
-			gd.save_to(GameData.last_save_path())
+			var here := _norm(player_cell)
+			gd.data["save"] = {"map": map_id, "x": here.x, "y": here.y}
+			var err := gd.save()
+			if err == OK:
+				WorldStore.set_last_played(gd.path)
 			_dialog.show_lines(["Your journey has been recorded." if err == OK else "Could not save (error %d)." % err])
+		"Back to Builder":
+			back_to_builder.emit()
 		"Title Screen":
 			quit_to_title.emit()
 		"Quit Game":

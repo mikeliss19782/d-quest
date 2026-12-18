@@ -12,7 +12,11 @@ folder under `games/` (title screen → **Open Save Folder**).
     "seed": 12345,                    // the one number that rebuilds everything
     "section_seeds": {"lore": 123, "world": 456, ...},  // one per generator section
     "generator_version": 1,
-    "options": {"world_width": 1024, "world_height": 1024, "towns": 0, "caves": 0, "enemies": 0}  // 0 = automatic from size
+    "options": {"size_preset": "Large", "world_width": 1024, "world_height": 1024, "shape": "continuous",
+                "edges": "globe", "water": 44, "regions": 0, "towns": 0, "caves": 0, "enemies": 0, ...,
+                "keep_regions": [ /* kept regions, see "Kept regions" below */ ]},
+                // every key is listed in scripts/core/world_options.gd; 0 = automatic from size
+    "saved_at": "2026-12-18T21:56:00"
   },
   "world": {"start": {"map": "overworld", "x": 64, "y": 65}},
   "save":  {"map": "town_2", "x": 13, "y": 10},   // only after saving in-game
@@ -40,11 +44,22 @@ folder under `games/` (title screen → **Open Save Folder**).
   "entry": {"x": 13, "y": 18},             // where you arrive from the overworld
   "exit": {"map": "overworld", "x": 40, "y": 22} | null,  // walking off the edge goes here
   // overworld only
-  "terrain": {"elev_seed": 123, "moist_seed": 456, "thresholds": {"deep": 0.41, ...}},
-  "roads": [[x1, y1, x2, y2], ...],        // straight-ish roads between sites
+  "wrap": "globe" | "torus" | "border",    // globe = east/west edges join; torus = all edges join
+  "shape": "continuous" | "continents",
+  "terrain": {"v": 2, "elev_seed": 123, "moist_seed": 456, "river_seed": 7, "lake_seed": 8,
+              "params": {"land_scale": 100, "coast": 50, "snow": 30, "heat": 50, "rivers": 35, "lakes": 25},
+              "continents": [[x, y], ...],  // continent centers (shape "continents")
+              "thresholds": {"deep": 0.41, ...}},
+  "regions": [{"id": "region_0", "name": "Crashell Swamp", "theme": "swamp", "x": 400, "y": 120,
+               "difficulty": 12, "locked": false, "keep_at": "same" | "move",
+               "stamp": { ... }}],         // stamp only on kept regions
+                                           // a tile belongs to the region whose center is nearest
+  "roads": [[x1, y1, x2, y2], ...],        // straight-ish roads between sites (on wrapped maps
+                                           // the end may be past the edge, e.g. x2 = width + 5)
   "overrides": {"120,45": "T"},            // hand edits, "x,y": tile letter
   "sites": [{"map": "town_1", "kind": "town", "name": "Fenreach", "x": 40, "y": 22}],
-  "encounter_zones": [{"max_dist": 18, "tier": 0, "enemies": ["enemy_0", ...]}],
+                                           // kind "shrine" = warp shrine between continents (no sub map)
+  "encounter_zones": [{"tier": 0, "enemies": ["enemy_0", ...]}],  // tier from the region's danger rank
   // dungeon only
   "depth": 1,
   "encounters": ["enemy_7", ...]
@@ -148,5 +163,27 @@ construct, spirit`. Change `sprite.seed` to get a different look; change `palett
   "villain": {"name": "Xermor", "title": "the Iron Prophet"},
   "artifact": "Sunlit Harp",
   "named_places": ["...", "..."]   // town names the lore mentions; the world uses them
+}
+```
+
+
+## Kept regions (and the region library)
+
+A locked region, or one saved to the library (`library/regions/*.json` in the user data
+folder), is a "stamp": the recipe of the world it came from plus which region it was, so its
+exact land can be rebuilt anywhere without storing tiles.
+
+```jsonc
+{
+  "format": "dquest-region",
+  "name": "Crashell Swamp", "theme": "swamp", "difficulty": 12,
+  "src": {"width": 1024, "height": 1024, "wrap": "globe", "shape": "continuous",
+          "terrain": { ... }, "regions": [{"x": 400, "y": 120, "theme": "swamp"}, ...]},
+  "region": 3,                 // which of src.regions this is
+  "radius": 380,               // how far from its center it can reach
+  "sites": [{"kind": "town", "name": "Mirefall", "dx": 12, "dy": -40}],  // offsets from the center
+  "edits": {"0,5": "T"},       // hand-painted tiles, as offsets from the center
+  "keep_at": "same" | "move",
+  "x": 400, "y": 120           // where its center goes in the new world
 }
 ```

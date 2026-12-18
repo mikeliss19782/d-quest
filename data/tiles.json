@@ -27,6 +27,7 @@
     {"id": "stairs_up",  "char": "<", "atlas": 20, "walkable": true,  "encounter": 0.0},
     {"id": "counter",    "char": "c", "atlas": 21, "walkable": false, "encounter": 0.0},
     {"id": "flowers",    "char": "'", "atlas": 22, "walkable": true,  "encounter": 0.0},
-    {"id": "tree",       "char": "t", "atlas": 23, "walkable": false, "encounter": 0.0}
+    {"id": "tree",       "char": "t", "atlas": 23, "walkable": false, "encounter": 0.0},
+    {"id": "shrine",     "char": "&", "atlas": 24, "walkable": true,  "encounter": 0.0}
   ]
 }

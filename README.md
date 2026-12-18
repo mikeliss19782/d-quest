@@ -10,9 +10,10 @@ and quests — all generated from a single seed number and all editable by hand.
 ![A generated monster and the bestiary](docs/screenshots/monsters.png)
 ![Overview of a generated Giant 4096x4096 world: red dots are towns, black dots are caves](docs/screenshots/giant_world_map.png)
 
-> This is the **foundation mockup** (step 1). **All graphics are placeholders**: the tiles,
-> people, monsters and windows will be redrawn and refined once the game itself is
-> finished. Battles, the map painter and the lore editor come in the next steps.
+> This is an early **mockup**. **All graphics are placeholders**: the tiles, people,
+> monsters and windows will be redrawn and refined once the game itself is finished.
+> The world builder's first screens (world size, shape and regions) are in; battles,
+> the tile painter and the lore and enemy editors come in the next steps.
 > See [Roadmap](#roadmap).
 
 ## How to run it (no experience needed)
@@ -44,30 +45,73 @@ Click a person standing next to you (or across a shop counter) to talk to them.
 
 ### What you can do right now
 
-- **World Size** on the title screen picks how big the next world is: Small (128×128),
-  Medium (512), Large (1024, the default), Huge (2048) or Giant (4096×4096, about 1000
-  times the area of Small). Bigger worlds get more towns, caves, monsters and quests
-  (a Giant world has about 160 towns, 96 caves and 80 kinds of monster), all joined
-  by roads and bridges so everything can be reached on foot.
-- **New Random World** on the title screen builds a fresh game in seconds (about 2 seconds
-  for Giant) and shows you its title, story hook, hero and villain. **Roll Again** until
-  you like one, then **Begin Adventure**.
-- **Enter a Seed** rebuilds a world you liked: the same seed always makes the same game.
-  The seed is shown on the preview card and in the Codex.
-- Walk the overworld, enter the castle, towns and caves, talk to people (shopkeepers
-  across their counters), meet the sage, find cave guardians, and bump into random
-  monsters (a preview of the enemy for now; the battle screen is step 3).
-- **Save** from the field menu; **Continue** on the title screen picks up where you left off.
+The title screen has:
+
+- **Continue Last Game**: jumps straight back into the world you last played or saved.
+- **Quick New World**: one click builds a whole new game and shows you its title, story
+  hook, hero and villain. **Roll Again** until you like one, then **Begin Adventure**
+  (or **Open in Builder** to tweak it first). **Size** picks one of the 8 sizes below;
+  **Quick World from Seed** rebuilds a world from its seed number.
+- **Saved Worlds**: every world you have saved, newest first (`*` marks your last game).
+  Pick one to **Play** it, open it in the **Builder**, or **Delete** it (it asks twice).
+- **World Builder**: see below.
+
+While walking, the box in the corner shows where you are: coordinates, the ground,
+and the name and danger rank of the region you are in. Bump into monsters at random
+(a preview for now; the battle screen is the next step). **Save** from the field menu.
+
+### World sizes
+
+| Preset | Size | | Preset | Size |
+| --- | --- | --- | --- | --- |
+| Small | 128 × 128 | | Giant | 4096 × 4096 |
+| Medium | 512 × 512 | | Vast | 16000 × 16000 |
+| Large | 1024 × 1024 | | Colossal | 32000 × 32000 |
+| Huge | 2048 × 2048 | | Titanic | 64000 × 64000 |
+
+In the builder you can also type any custom width and height up to **128000 × 128000**
+(about 16 billion tiles). Worlds that big are never stored tile by tile: the land is
+worked out from the world's recipe as you walk, and only your hand edits are saved, so
+even the largest world builds in about 3 seconds and saves in about 1.5 MB.
+
+## The World Builder
+
+![Builder: the whole world, then tinted by region](docs/screenshots/builder.png)
+![World settings and a region's settings](docs/screenshots/builder_panels.png)
+
+The map on the left shows the whole world. **Mouse wheel** zooms in (all the way down to
+single tiles) and out, **drag** pans, and a **click** picks a spot. Keyboard: **Q / E** zoom,
+**Shift + arrows** pan. Dots are sites: yellow castle, red towns, black caves, purple warp
+shrines. White squares mark locked regions. The line at the bottom names the region under
+the pointer, its danger rank (R) and whether it is locked (L).
+
+| Command | What it does |
+| --- | --- |
+| **World** | Size (8 presets or custom), **Shape** (one world joined by land and bridges, or separate **Continents** linked by warp shrines, until ships arrive), **Edges** (wrap east-west like a globe, the default; wrap every edge; or hard edges with sea around them), and sliders for water, land size, coastline, mountains, hills, forest, desert, swamp, snow, heat, rivers, lakes, number of regions, start and top danger rank, towns, caves and enemy kinds. Then **Apply** with the same seed or a new one. Left/Right or clicking either half of a value changes it; Z/Enter or clicking a name lets you type a number. |
+| **Regions** | Every named region (like "Crashell Swamp" or "The Ashen Wastes"). Pick one to rename it, change its theme (plains, forest, swamp, desert, tundra, highlands, wastes, lakelands; the land changes right away), set its **danger rank 1 to 50** (which monsters live there), **lock** it, choose whether a locked region stays at the **same spot** or **moves** when you reroll, **Save to Library**, or **Play Test here**. |
+| **Library** | Regions you saved. Add one to this world at its old spot or a new one; the world is rebuilt around it. Saved regions keep their exact land, towns and caves, in any world of any size. |
+| **Reroll** | A new world with a new seed, keeping your locked regions exactly as they are (their lore and the rest of the world change). Or reroll everything. |
+| **Play Test** | Drops you into the world at the spot you clicked (or the castle). The field menu has **Back to Builder**. |
+| **View** | Map tint: plain, by region theme, or by danger (green safe, red deadly). |
+| **Undo** | Steps back, up to 10 times (also Ctrl+Z). |
+| **Save** | Saves the world to Saved Worlds. |
+| **More Tools** | What comes next: tile painting, placing towns/NPCs/chests/warps, town and dungeon editors, lore, races, enemies and items. |
+
+Region libraries are plain JSON files in the user data folder under `library/regions/`,
+so you can copy them between computers or share them.
+
+![Play testing a region, and walking across the east-west seam of a wrapped world](docs/screenshots/play_test.png)
+![Saved worlds, and deleting one (it asks twice)](docs/screenshots/saved_worlds.png)
 
 ## Editing a game by hand
 
 Every generated game is saved as a readable JSON file. On the title screen choose
-**Open Save Folder** to see them (`last.json` is the most recent). Open one in any text
+**Open Save Folder** to see them. Open one in any text
 editor and change names, dialog, enemy stats or even map tiles: each map row is a line
 of letters, one per tile (`.` grass, `f` forest, `~` sea, `T` town and so on; see
 [`data/tiles.json`](data/tiles.json)). Worlds bigger than 256×256 don't list every tile
 (that would be millions of letters); their terrain is rebuilt from the seed, and hand
-changes go in the overworld's `"overrides"` list instead. Then use **Continue** to play your edited version.
+changes go in the overworld's `"overrides"` list instead. Then pick it in **Saved Worlds** and **Play** your edited version.
 The full file layout is described in [docs/DATA_FORMATS.md](docs/DATA_FORMATS.md).
 
 You can also change what the generators produce without touching code:
@@ -78,6 +122,7 @@ You can also change what the generators produce without touching code:
 | [`data/name_parts.json`](data/name_parts.json) | Syllables for place, person, monster, dark and holy names |
 | [`data/lore_templates.json`](data/lore_templates.json) | Story templates and word lists for summaries, history and prophecies |
 | [`data/tiles.json`](data/tiles.json) | Tile types: letter, picture, walkable or not, encounter rate |
+| [`data/region_themes.json`](data/region_themes.json) | Region themes: how each one changes the land, the words used for region names, map tint |
 
 ### Swapping in your own art
 
@@ -93,10 +138,13 @@ new monsters.
 ```
 project.godot          Godot project settings (320x240 retro screen, scaled up)
 scenes/main.tscn       Entry scene
-scripts/core/          GameData (the save format), WorldSampler (on-demand terrain), ContentDB, SeedUtil
+scripts/core/          GameData (the save format), WorldSampler (on-demand terrain), WorldOptions
+                       (sizes and sliders), RegionStamp (kept regions), WorldBuilder, AssetLibrary,
+                       WorldStore (saved worlds), MapPainter, PointIndex, ContentDB, SeedUtil
 scripts/gen/           The generators, one per part of the game
-scripts/world/         The walking scene (maps, hero, NPCs, warps, encounters)
-scripts/ui/            Title screen, menus, dialog box, Codex, retro theme
+scripts/world/         The walking scene (maps, hero, NPCs, warps, encounters, wrapped edges)
+scripts/ui/            Title screen, saved worlds, menus, settings lists, dialog box, Codex, retro theme
+scripts/ui/builder/    The World Builder screen and its zoomable map
 data/                  Hand-editable content used by the generators
 assets/                Placeholder pixel art and the pixel font
 tests/run_tests.gd     Automatic checks for the generators
@@ -106,8 +154,8 @@ tools/                 Art script and a map/monster preview renderer
 `GameGenerator.generate(seed)` runs the sections in order: lore, world, enemies,
 characters, towns, dungeons, quests, encounters. Each section has its own seed, so
 `GameGenerator.reroll(game, "enemies")` re-rolls just the monsters (and what depends
-on them) while keeping the world and lore the same. That is the hook the builder
-screens will use for "re-roll this part" buttons.
+on them) while keeping the world and lore the same. `WorldBuilder.rebuild(game, seed)`
+regenerates a world around its locked regions (see `RegionStamp`).
 
 ### Running the checks
 
@@ -117,16 +165,23 @@ From the project folder, with Godot on your PATH:
 godot --headless --import
 godot --headless --script res://tests/run_tests.gd
 godot --headless --script res://tools/render_preview.gd -- 12345 1024   # map/monster PNGs (seed, size)
+xvfb-run godot --rendering-driver opengl3 --script res://tests/shots.gd  # screenshots of every screen
 ```
 
 ## Roadmap
 
-1. **Foundation** (this): data formats, seeded generators, placeholder art, walkable world.
-2. **Playable mockup polish:** building interiors, treasure chests, inns and shops that work.
-3. **Battle screen:** first-person view, command menu (Fight, Spell, Item, Run), turn logic.
-4. **Builder mode:** in-game map painter, warp editor, lore/enemy/quest editors, per-section re-roll buttons.
-5. **Bigger generators:** ships and airships, multi-floor dungeons, regional themes, richer quests.
-6. **Art pass:** replace the placeholder graphics, add music and sound.
+1. **Foundation** (done): data formats, seeded generators, placeholder art, walkable world.
+2. **World builder, part 1** (this): saved worlds, Continue Last Game, builder shell, world
+   sizes up to 128000, wrapping, continents, terrain sliders, named regions with danger
+   ranks, lock and reroll, region library, Play Test.
+3. **Builder, part 2:** tile painter with fill and 10-step undo, placing towns, caves, NPCs,
+   chests, warps and story triggers by hand or with their own sliders, fog of exploration.
+4. **Battle screen:** view to be picked from mockups, command menu, turn logic, day and night.
+5. **Sub maps and people:** town, castle and multi-floor dungeon editors; shops, inns,
+   temples, hospitals and more with working NPCs; races and classes.
+6. **Lore and the library:** lore import from your notes, rumored legends, enemy, item and
+   spell editors, all saved to the library.
+7. **Art pass:** replace the placeholder graphics, add music and sound.
 
 ## Credits
 
