@@ -14,6 +14,7 @@ func _init() -> void:
 	_test_save_load()
 	_test_reroll()
 	_test_sprites()
+	_test_big_worlds()
 	print("Done in %d ms, %d failure(s)." % [Time.get_ticks_msec() - t0, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -144,3 +145,39 @@ func _test_sprites() -> void:
 	var b := EnemySpriteGen.make_image(e["sprite"])
 	check(a.get_data() == b.get_data(), "same sprite data gives same image")
 	check(a.get_width() == 32, "32x32")
+
+
+func _test_big_worlds() -> void:
+	print("Big worlds")
+	var gd := GameGenerator.generate(31337, {"world_width": 512, "world_height": 512})
+	var ow := gd.get_map("overworld")
+	check(not ow.has("rows"), "512 world is procedural (no baked rows)")
+	var start: Dictionary = gd.data["world"]["start"]
+	var reach := _flood(ow, Vector2i(start["x"], start["y"]))
+	var missing := 0
+	for site: Dictionary in ow["sites"]:
+		if not reach.has(Vector2i(site["x"], site["y"])):
+			missing += 1
+	check(missing == 0 and ow["sites"].size() > 20, "512 world: all %d sites reachable by walking" % ow["sites"].size())
+	var back := GameData.from_json(gd.to_json())
+	var same := true
+	for i in 200:
+		var x := (i * 37) % 512
+		var y := (i * 91) % 512
+		if GameData.tile_at(back.get_map("overworld"), x, y) != GameData.tile_at(ow, x, y):
+			same = false
+	check(same, "procedural tiles survive save and load")
+
+	var t0 := Time.get_ticks_msec()
+	var giant := GameGenerator.generate(99, {"world_width": 4096, "world_height": 4096})
+	var ms := Time.get_ticks_msec() - t0
+	var gow := giant.get_map("overworld")
+	check(ms < 15000, "4096x4096 world generated in %d ms" % ms)
+	check(gow["sites"].size() > 200, "giant world has %d sites" % gow["sites"].size())
+	var roads_ok := true
+	for r: Array in gow["roads"]:
+		for p: Vector2i in WorldSampler.road_cells(Vector2i(r[0], r[1]), Vector2i(r[2], r[3])):
+			if not ContentDB.is_walkable_char(GameData.tile_at(gow, p.x, p.y)):
+				roads_ok = false
+	check(roads_ok, "every road tile on the giant world is walkable")
+	check(gow["roads"].size() == gow["sites"].size() - 1, "roads join all sites into one network")

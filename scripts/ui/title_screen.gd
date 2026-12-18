@@ -12,6 +12,8 @@ var _card_menu: RetroMenu
 var _seed_box := PanelContainer.new()
 var _seed_edit := LineEdit.new()
 var _pending: GameData
+var _seed_menu: RetroMenu
+static var size_name := "Large" # remembered while the app is open
 
 
 func _ready() -> void:
@@ -32,19 +34,15 @@ func _ready() -> void:
 	sub.position = Vector2(0, 80)
 	sub.size = Vector2(320, 0)
 	add_child(sub)
-	var hint := RetroTheme.label("Arrows move  Z/Enter ok  X/Esc back", RetroTheme.DIM)
+	var hint := RetroTheme.label("Mouse, or arrows + Z/Enter, X/Esc", RetroTheme.DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.position = Vector2(0, 222)
 	hint.size = Vector2(320, 0)
 	add_child(hint)
 
-	var items := ["New Random World", "Enter a Seed"]
-	if FileAccess.file_exists(GameData.last_save_path()):
-		items.append("Continue")
-	items.append("Open Save Folder")
-	_menu = RetroMenu.new(items, false)
-	_menu.position = Vector2(80, 116)
-	_menu.custom_minimum_size = Vector2(160, 0)
+	_menu = RetroMenu.new(_title_items(), false)
+	_menu.position = Vector2(56, 104)
+	_menu.custom_minimum_size = Vector2(208, 0)
 	_menu.chosen.connect(_on_title_choice)
 	add_child(_menu)
 
@@ -55,6 +53,14 @@ func _ready() -> void:
 	_seed_edit.max_length = 10
 	_seed_edit.text_submitted.connect(_on_seed_entered)
 	sv.add_child(_seed_edit)
+	_seed_menu = RetroMenu.new(["OK", "Back"])
+	_seed_menu.chosen.connect(func(i: int, _item: String) -> void:
+		if i == 0:
+			_on_seed_entered(_seed_edit.text)
+		else:
+			_back_to_menu())
+	_seed_menu.cancelled.connect(_back_to_menu)
+	sv.add_child(_seed_menu)
 	_seed_box.add_child(sv)
 	_seed_box.position = Vector2(50, 120)
 	_seed_box.visible = false
@@ -80,7 +86,22 @@ func _ready() -> void:
 	add_child(_card)
 
 
+func _title_items() -> Array:
+	var size: int = WorldGen.SIZES[size_name]
+	var items := ["New Random World", "World Size: %s %d" % [size_name, size], "Enter a Seed"]
+	if FileAccess.file_exists(GameData.last_save_path()):
+		items.append("Continue")
+	items.append_array(["Open Save Folder", "Quit"])
+	return items
+
+
 func _on_title_choice(_i: int, item: String) -> void:
+	if item.begins_with("World Size"):
+		# Cycle Small -> Medium -> Large -> Huge -> Giant -> Small.
+		var keys: Array = WorldGen.SIZES.keys()
+		size_name = keys[(keys.find(size_name) + 1) % keys.size()]
+		_menu.set_items(_title_items())
+		return
 	match item:
 		"New Random World":
 			_generate(SeedUtil.random_seed())
@@ -96,6 +117,8 @@ func _on_title_choice(_i: int, item: String) -> void:
 		"Open Save Folder":
 			DirAccess.make_dir_recursive_absolute(GameData.SAVE_DIR)
 			OS.shell_open(ProjectSettings.globalize_path(GameData.SAVE_DIR))
+		"Quit":
+			get_tree().quit()
 
 
 func _on_seed_entered(text: String) -> void:
@@ -111,8 +134,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _generate(game_seed: int) -> void:
+	# Show a notice first: giant worlds take a couple of seconds.
+	var size: int = WorldGen.SIZES[size_name]
+	_menu.visible = false
+	_card.visible = false
+	var notice := PanelContainer.new()
+	notice.add_child(RetroTheme.label("Building a %dx%d world..." % [size, size]))
+	notice.position = Vector2(40, 150)
+	add_child(notice)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	notice.queue_free()
 	var t0 := Time.get_ticks_msec()
-	_pending = GameGenerator.generate(game_seed)
+	_pending = GameGenerator.generate(game_seed, {"world_width": size, "world_height": size})
 	var ms := Time.get_ticks_msec() - t0
 	var gd := _pending
 	var lore: Dictionary = gd.data["lore"]

@@ -24,12 +24,13 @@ const DEPENDENTS := {
 	"encounters": [],
 }
 
+## towns/caves/enemies 0 = pick automatically from the world size.
 const DEFAULT_OPTIONS := {
 	"world_width": 128,
 	"world_height": 128,
-	"towns": 5,
-	"caves": 3,
-	"enemies": 30,
+	"towns": 0,
+	"caves": 0,
+	"enemies": 0,
 }
 
 

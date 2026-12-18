@@ -33,8 +33,11 @@ func _rebuild() -> void:
 	for l: Label in _labels:
 		l.queue_free()
 	_labels.clear()
-	for it: String in items:
-		var l := RetroTheme.label("  " + it)
+	for i in items.size():
+		var l := RetroTheme.label("  " + str(items[i]))
+		l.mouse_filter = Control.MOUSE_FILTER_STOP
+		l.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		l.gui_input.connect(_on_item_input.bind(i))
 		_box.add_child(l)
 		_labels.append(l)
 	_refresh()
@@ -44,6 +47,26 @@ func _refresh() -> void:
 	for i in _labels.size():
 		var on := i == index and int(_blink * 3.0) % 2 == 0
 		(_labels[i] as Label).text = ("> " if on else "  ") + str(items[i])
+
+
+func _on_item_input(event: InputEvent, i: int) -> void:
+	if event is InputEventMouseMotion and index != i:
+		index = i
+		_blink = 0.0
+		_refresh()
+	elif event is InputEventMouseButton and event.pressed:
+		accept_event()
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			index = i
+			chosen.emit(index, items[index])
+		elif event.button_index == MOUSE_BUTTON_RIGHT and cancellable:
+			cancelled.emit()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and cancellable:
+		accept_event()
+		cancelled.emit()
 
 
 func _process(delta: float) -> void:

@@ -8,9 +8,12 @@ and quests — all generated from a single seed number and all editable by hand.
 ![Title screen and a generated world's preview card](docs/screenshots/title.png)
 ![Overworld and a generated town](docs/screenshots/world.png)
 ![A generated monster and the bestiary](docs/screenshots/monsters.png)
+![Overview of a generated Giant 4096x4096 world: red dots are towns, black dots are caves](docs/screenshots/giant_world_map.png)
 
-> This is the **foundation mockup** (step 1). Battles, the map painter and the lore
-> editor come in the next steps. See [Roadmap](#roadmap).
+> This is the **foundation mockup** (step 1). **All graphics are placeholders**: the tiles,
+> people, monsters and windows will be redrawn and refined once the game itself is
+> finished. Battles, the map painter and the lore editor come in the next steps.
+> See [Roadmap](#roadmap).
 
 ## How to run it (no experience needed)
 
@@ -25,20 +28,29 @@ and quests — all generated from a single seed number and all editable by hand.
    and click **Import & Edit**. The first time, Godot takes a few seconds to prepare
    the images and font.
 4. **Play:** press **F5** (or the ▶ button at the top right of the editor).
+5. **Stop and go back to editing:** press **F8** in Godot, close the game window, or pick
+   **Quit Game** from the in-game menu (Esc or right-click opens it).
 
 ### Controls
 
-| Key | What it does |
-| --- | --- |
-| Arrow keys or WASD | Walk / move the menu cursor |
-| Z, Enter or Space | Talk, confirm |
-| X or Esc | Back; on the map it opens the field menu (Codex, Save, Title) |
-| C or Tab | Open the Codex (lore, history, characters, bestiary with sprites, quests) |
+| Key | Mouse | What it does |
+| --- | --- | --- |
+| Arrow keys or WASD | Click a spot on the map | Walk (clicking walks you there) |
+| Z, Enter or Space | Left-click | Talk, confirm, pick a menu option, next line of text |
+| X or Esc | Right-click | Back; on the map it opens the menu (Codex, Save, Title Screen, Quit Game) |
+| C or Tab | MENU button, then Codex | Open the Codex (lore, history, characters, bestiary, quests) |
+
+Click a person standing next to you (or across a shop counter) to talk to them.
 
 ### What you can do right now
 
-- **New Random World** on the title screen builds a fresh game in a fraction of a
-  second and shows you its title, story hook, hero and villain. **Roll Again** until
+- **World Size** on the title screen picks how big the next world is: Small (128×128),
+  Medium (512), Large (1024, the default), Huge (2048) or Giant (4096×4096, about 1000
+  times the area of Small). Bigger worlds get more towns, caves, monsters and quests
+  (a Giant world has about 160 towns, 96 caves and 80 kinds of monster), all joined
+  by roads and bridges so everything can be reached on foot.
+- **New Random World** on the title screen builds a fresh game in seconds (about 2 seconds
+  for Giant) and shows you its title, story hook, hero and villain. **Roll Again** until
   you like one, then **Begin Adventure**.
 - **Enter a Seed** rebuilds a world you liked: the same seed always makes the same game.
   The seed is shown on the preview card and in the Codex.
@@ -53,7 +65,9 @@ Every generated game is saved as a readable JSON file. On the title screen choos
 **Open Save Folder** to see them (`last.json` is the most recent). Open one in any text
 editor and change names, dialog, enemy stats or even map tiles: each map row is a line
 of letters, one per tile (`.` grass, `f` forest, `~` sea, `T` town and so on; see
-[`data/tiles.json`](data/tiles.json)). Then use **Continue** to play your edited version.
+[`data/tiles.json`](data/tiles.json)). Worlds bigger than 256×256 don't list every tile
+(that would be millions of letters); their terrain is rebuilt from the seed, and hand
+changes go in the overworld's `"overrides"` list instead. Then use **Continue** to play your edited version.
 The full file layout is described in [docs/DATA_FORMATS.md](docs/DATA_FORMATS.md).
 
 You can also change what the generators produce without touching code:
@@ -79,7 +93,7 @@ new monsters.
 ```
 project.godot          Godot project settings (320x240 retro screen, scaled up)
 scenes/main.tscn       Entry scene
-scripts/core/          GameData (the save format), ContentDB (reads data/), SeedUtil
+scripts/core/          GameData (the save format), WorldSampler (on-demand terrain), ContentDB, SeedUtil
 scripts/gen/           The generators, one per part of the game
 scripts/world/         The walking scene (maps, hero, NPCs, warps, encounters)
 scripts/ui/            Title screen, menus, dialog box, Codex, retro theme
@@ -102,7 +116,7 @@ From the project folder, with Godot on your PATH:
 ```
 godot --headless --import
 godot --headless --script res://tests/run_tests.gd
-godot --headless --script res://tools/render_preview.gd -- 12345   # writes map/monster PNGs
+godot --headless --script res://tools/render_preview.gd -- 12345 1024   # map/monster PNGs (seed, size)
 ```
 
 ## Roadmap
@@ -111,7 +125,8 @@ godot --headless --script res://tools/render_preview.gd -- 12345   # writes map/
 2. **Playable mockup polish:** building interiors, treasure chests, inns and shops that work.
 3. **Battle screen:** first-person view, command menu (Fight, Spell, Item, Run), turn logic.
 4. **Builder mode:** in-game map painter, warp editor, lore/enemy/quest editors, per-section re-roll buttons.
-5. **Bigger generators:** larger worlds with continents, bridges and ships, multi-floor dungeons, richer quests.
+5. **Bigger generators:** ships and airships, multi-floor dungeons, regional themes, richer quests.
+6. **Art pass:** replace the placeholder graphics, add music and sound.
 
 ## Credits
 

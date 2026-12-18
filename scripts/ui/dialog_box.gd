@@ -23,6 +23,9 @@ func _init() -> void:
 	_picture.custom_minimum_size = Vector2(0, 96)
 	_picture.visible = false
 	vb.add_child(_picture)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_text.bbcode_enabled = true
 	_text.fit_content = true
 	_text.scroll_active = false
@@ -69,13 +72,24 @@ func _process(delta: float) -> void:
 	_arrow.visible = _text.visible_characters >= total and int(Time.get_ticks_msec() / 300) % 2 == 0
 
 
+## Clicking anywhere on the box works like pressing Z.
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		accept_event()
+		_advance()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if _text.visible_characters < _text.get_total_character_count():
-			_text.visible_characters = _text.get_total_character_count()
-			_typing = 99999.0
-		else:
-			_next()
+		_advance()
+
+
+func _advance() -> void:
+	if _text.visible_characters < _text.get_total_character_count():
+		_text.visible_characters = _text.get_total_character_count()
+		_typing = 99999.0
+	else:
+		_next()

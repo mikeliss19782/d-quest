@@ -9,7 +9,11 @@ const TIERS := 5
 
 
 static func generate(gd: GameData, rng: RandomNumberGenerator, opts: Dictionary) -> void:
-	var count: int = opts.get("enemies", 30)
+	# 0 = automatic: bigger worlds get a bigger bestiary (30 for small, 80 for giant).
+	var count: int = opts.get("enemies", 0)
+	if count <= 0:
+		var k := maxf(1.0, float(opts.get("world_width", 128)) / 128.0)
+		count = 30 + int(round(10.0 * log(k) / log(2.0)))
 	var fam_data := ContentDB.enemy_families()
 	var families: Array = fam_data["families"]
 	var elements: Array = fam_data["elements"]

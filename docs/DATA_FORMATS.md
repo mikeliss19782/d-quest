@@ -12,7 +12,7 @@ folder under `games/` (title screen → **Open Save Folder**).
     "seed": 12345,                    // the one number that rebuilds everything
     "section_seeds": {"lore": 123, "world": 456, ...},  // one per generator section
     "generator_version": 1,
-    "options": {"world_width": 128, "world_height": 128, "towns": 5, "caves": 3, "enemies": 30}
+    "options": {"world_width": 1024, "world_height": 1024, "towns": 0, "caves": 0, "enemies": 0}  // 0 = automatic from size
   },
   "world": {"start": {"map": "overworld", "x": 64, "y": 65}},
   "save":  {"map": "town_2", "x": 13, "y": 10},   // only after saving in-game
@@ -34,11 +34,15 @@ folder under `games/` (title screen → **Open Save Folder**).
   "type": "overworld" | "town" | "castle" | "dungeon",
   "width": 26, "height": 20,
   "rows": ["tttttt...", "t......t", ...],   // one string per row, one letter per tile
+                                           // (overworlds over 256x256 have no rows, see below)
   "warps": [{"x": 10, "y": 4, "target_map": "cave_6", "tx": 12, "ty": 25}],
   "npcs": [ ... ],
   "entry": {"x": 13, "y": 18},             // where you arrive from the overworld
   "exit": {"map": "overworld", "x": 40, "y": 22} | null,  // walking off the edge goes here
   // overworld only
+  "terrain": {"elev_seed": 123, "moist_seed": 456, "thresholds": {"deep": 0.41, ...}},
+  "roads": [[x1, y1, x2, y2], ...],        // straight-ish roads between sites
+  "overrides": {"120,45": "T"},            // hand edits, "x,y": tile letter
   "sites": [{"map": "town_1", "kind": "town", "name": "Fenreach", "x": 40, "y": 22}],
   "encounter_zones": [{"max_dist": 18, "tier": 0, "enemies": ["enemy_0", ...]}],
   // dungeon only
@@ -63,6 +67,13 @@ Tile letters come from `data/tiles.json`:
 | `T` | town | | `'` | flowers |
 | `C` | castle | | `t` | tree |
 | `V` | cave | | `=` | bridge |
+
+### Big overworlds
+
+A tile is looked up in this order: `overrides`, then `rows` (if the map has them), then the
+terrain recipe. The recipe is seeded noise (`terrain`), plus `roads` drawn on top (path on
+land, bridge over water), plus the `sites`. This is how a 4096×4096 world fits in about
+1 MB. In-game, big maps are drawn in 32×32 tile chunks around the hero.
 
 Warps fire when you step onto their tile. Arriving on a warp tile does not fire it,
 so you can step off and back on.

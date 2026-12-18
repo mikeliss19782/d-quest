@@ -9,6 +9,10 @@ signal quit_to_title
 const TILE := 16
 const STEP_TIME := 0.14
 const PEOPLE_TEX := "res://assets/sprites/people.png"
+## Big maps are drawn in chunks around the hero instead of all at once.
+const CHUNK := 32
+const CHUNK_RADIUS := 1
+const STREAM_ABOVE := 160 * 160
 
 var gd: GameData
 var map: Dictionary
@@ -27,6 +31,10 @@ var _anim_t := 0.0
 var _wander_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _people: Texture2D
+var _streaming := false
+var _chunks: Dictionary = {} # Vector2i chunk -> true
+var _chunk_queue: Array = []
+var _path: Array = [] # cells to walk to after a mouse click
 
 var _ui := CanvasLayer.new()
 var _dialog := DialogBox.new()
@@ -36,6 +44,7 @@ var _menu: RetroMenu
 var _codex: Codex
 var _status := PanelContainer.new()
 var _status_label := RetroTheme.label("")
+var _menu_button: Control
 
 
 func _init(p_gd: GameData) -> void:
@@ -105,8 +114,20 @@ func _setup_ui() -> void:
 	_status.visible = false
 	root.add_child(_status)
 
-	_menu = RetroMenu.new(["Codex", "Save", "Title", "Close"])
-	_menu.position = Vector2(224, 8)
+	var menu_button := RetroTheme.label("MENU", RetroTheme.FG)
+	var mb := PanelContainer.new()
+	mb.add_child(menu_button)
+	mb.position = Vector2(270, 4)
+	mb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mb.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			mb.accept_event()
+			_open_menu())
+	root.add_child(mb)
+	_menu_button = mb
+
+	_menu = RetroMenu.new(["Codex", "Save", "Title Screen", "Quit Game", "Close"])
+	_menu.position = Vector2(196, 8)
 	_menu.visible = false
 	_menu.chosen.connect(_on_menu)
 	_menu.cancelled.connect(func() -> void: _menu.visible = false)
@@ -127,12 +148,12 @@ func load_map(id: String, cell: Vector2i) -> void:
 		push_error("Missing map " + id)
 		return
 	_tilemap.clear()
-	var cols: int = ContentDB.tiles()["atlas_columns"]
-	for y in int(map["height"]):
-		var row: String = map["rows"][y]
-		for x in int(map["width"]):
-			var a := int(ContentDB.tile_by_char(row[x]).get("atlas", 0))
-			_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(a % cols, a / cols))
+	_chunks.clear()
+	_chunk_queue.clear()
+	_path.clear()
+	_streaming = int(map["width"]) * int(map["height"]) > STREAM_ABOVE
+	if not _streaming:
+		_draw_rect(Rect2i(0, 0, int(map["width"]), int(map["height"])))
 	for n: Node in _npc_nodes.values():
 		n.queue_free()
 	_npc_nodes.clear()
@@ -151,6 +172,8 @@ func load_map(id: String, cell: Vector2i) -> void:
 		_npc_cells[npc["id"]] = c
 	player_cell = cell
 	_player.position = Vector2(cell * TILE)
+	if _streaming:
+		_update_chunks(true)
 	_camera.limit_left = 0
 	_camera.limit_top = 0
 	_camera.limit_right = int(map["width"]) * TILE
@@ -158,6 +181,43 @@ func load_map(id: String, cell: Vector2i) -> void:
 	_camera.reset_smoothing()
 	_show_banner(str(map["name"]))
 	_update_sprites()
+
+
+func _draw_rect(r: Rect2i) -> void:
+	var cols: int = ContentDB.tiles()["atlas_columns"]
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var a := int(ContentDB.tile_by_char(GameData.tile_at(map, x, y)).get("atlas", 0))
+			_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(a % cols, a / cols))
+
+
+## Queues the chunks around the hero and drops far-away ones.
+## now = draw them immediately (used when arriving on a map).
+func _update_chunks(now: bool = false) -> void:
+	var c := Vector2i(player_cell.x / CHUNK, player_cell.y / CHUNK)
+	var max_c := Vector2i((int(map["width"]) - 1) / CHUNK, (int(map["height"]) - 1) / CHUNK)
+	for dy in range(-CHUNK_RADIUS, CHUNK_RADIUS + 1):
+		for dx in range(-CHUNK_RADIUS, CHUNK_RADIUS + 1):
+			var k := c + Vector2i(dx, dy)
+			if k.x < 0 or k.y < 0 or k.x > max_c.x or k.y > max_c.y or _chunks.has(k):
+				continue
+			_chunks[k] = true
+			if now:
+				_draw_chunk(k)
+			else:
+				_chunk_queue.append(k)
+	for k: Vector2i in _chunks.keys():
+		if absi(k.x - c.x) > CHUNK_RADIUS + 1 or absi(k.y - c.y) > CHUNK_RADIUS + 1:
+			_chunks.erase(k)
+			_chunk_queue.erase(k)
+			for y in range(k.y * CHUNK, (k.y + 1) * CHUNK):
+				for x in range(k.x * CHUNK, (k.x + 1) * CHUNK):
+					_tilemap.erase_cell(Vector2i(x, y))
+
+
+func _draw_chunk(k: Vector2i) -> void:
+	var r := Rect2i(k * CHUNK, Vector2i(CHUNK, CHUNK)).intersection(Rect2i(0, 0, int(map["width"]), int(map["height"])))
+	_draw_rect(r)
 
 
 func _show_banner(text: String) -> void:
@@ -198,9 +258,12 @@ func _process(delta: float) -> void:
 	_anim_t += delta
 	_update_sprites()
 	_status.visible = not _ui_busy() and not _moving and map_id == "overworld"
+	_menu_button.visible = not _ui_busy()
 	if _status.visible:
 		var tile: Dictionary = ContentDB.tile_by_char(GameData.tile_at(map, player_cell.x, player_cell.y))
 		_status_label.text = "%s\n%d,%d %s" % [gd.get_character("hero").get("name", "Hero"), player_cell.x, player_cell.y, tile.get("id", "")]
+	if not _chunk_queue.is_empty():
+		_draw_chunk(_chunk_queue.pop_front()) # one chunk per frame keeps walking smooth
 	if _ui_busy():
 		return
 	_wander_t += delta
@@ -218,6 +281,14 @@ func _process(delta: float) -> void:
 		dir = Vector2i(-1, 0); facing = 1
 	elif Input.is_action_pressed("ui_right"):
 		dir = Vector2i(1, 0); facing = 2
+	if dir != Vector2i.ZERO:
+		_path.clear() # keyboard wins over a mouse path
+	elif not _path.is_empty():
+		dir = (_path.pop_front() as Vector2i) - player_cell
+		facing = _dir_to_facing(dir)
+		if absi(dir.x) + absi(dir.y) != 1 or not _walkable(player_cell + dir):
+			_path.clear()
+			return
 	if dir != Vector2i.ZERO:
 		_try_move(dir)
 
@@ -250,26 +321,30 @@ func _try_move(dir: Vector2i) -> void:
 
 func _on_step_done() -> void:
 	_moving = false
+	if _streaming:
+		_update_chunks()
 	for w: Dictionary in map.get("warps", []):
 		if int(w["x"]) == player_cell.x and int(w["y"]) == player_cell.y:
 			load_map(w["target_map"], Vector2i(w["tx"], w["ty"]))
 			return
-	_maybe_encounter()
+	if _maybe_encounter():
+		_path.clear()
 
 
-func _maybe_encounter() -> void:
+func _maybe_encounter() -> bool:
 	var tile: Dictionary = ContentDB.tile_by_char(GameData.tile_at(map, player_cell.x, player_cell.y))
 	if _rng.randf() >= float(tile.get("encounter", 0.0)):
-		return
+		return false
 	var e := EncounterGen.pick_enemy(gd, map, player_cell.x, player_cell.y, _rng)
 	if e.is_empty():
-		return
+		return false
 	var tex := EnemySpriteGen.make_texture(e["sprite"])
 	var big := ImageTexture.create_from_image(_scaled(tex.get_image(), 3))
 	_dialog.show_lines([
 		"%s blocks your path! (Lv%d %s)" % [e["name"], e["level"], e["family"]],
 		"[color=#7c7c7c]The battle screen is the next step of the build. The monster slinks away.[/color]",
 	], "", big)
+	return true
 
 
 func _scaled(img: Image, k: int) -> Image:
@@ -318,11 +393,80 @@ func _unhandled_input(event: InputEvent) -> void:
 		_talk()
 	elif event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_menu.index = 0
-		_menu.visible = true
+		_open_menu()
+	elif event is InputEventMouseButton and event.pressed:
+		get_viewport().set_input_as_handled()
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var world_pos: Vector2 = get_canvas_transform().affine_inverse() * (event as InputEventMouseButton).position
+			_click_cell(Vector2i((world_pos / TILE).floor()))
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_open_menu()
 	elif event.is_action_pressed("open_codex"):
 		get_viewport().set_input_as_handled()
 		_codex.visible = true
+
+
+func _open_menu() -> void:
+	if _ui_busy():
+		return
+	_path.clear()
+	_menu.index = 0
+	_menu.visible = true
+
+
+## Mouse: click a person next to you (or across a counter) to talk, or click
+## any open tile on screen to walk there.
+func _click_cell(target: Vector2i) -> void:
+	var d := target - player_cell
+	var dist := absi(d.x) + absi(d.y)
+	var across_counter := dist == 2 and (d.x == 0 or d.y == 0) and \
+		GameData.tile_at(map, player_cell.x + d.x / 2, player_cell.y + d.y / 2) == ContentDB.char_of("counter")
+	if _npc_at(target) != "" and (dist == 1 or across_counter):
+		facing = _dir_to_facing(d / dist if dist == 1 else d / 2)
+		_talk()
+		return
+	if dist == 0:
+		return
+	_path = _find_path(player_cell, target)
+
+
+## Breadth-first search over walkable tiles, limited to about one screen.
+func _find_path(from: Vector2i, to: Vector2i) -> Array:
+	var walk_to := to
+	if not _walkable(to):
+		# Clicked a person or wall: walk next to it instead.
+		var best := Vector2i(-99999, -99999)
+		for d: Vector2i in WorldGen.DIRS:
+			var n := to + d
+			if _walkable(n) and (best.x == -99999 or (n - from).length() < (best - from).length()):
+				best = n
+		if best.x == -99999:
+			return []
+		walk_to = best
+	var limit := 24
+	var prev := {from: from}
+	var queue: Array = [from]
+	var head := 0
+	while head < queue.size():
+		var c: Vector2i = queue[head]
+		head += 1
+		if c == walk_to:
+			break
+		for d: Vector2i in WorldGen.DIRS:
+			var n: Vector2i = c + d
+			if prev.has(n) or absi(n.x - from.x) > limit or absi(n.y - from.y) > limit:
+				continue
+			if _walkable(n):
+				prev[n] = c
+				queue.append(n)
+	if not prev.has(walk_to):
+		return []
+	var path: Array = []
+	var p := walk_to
+	while p != from:
+		path.push_front(p)
+		p = prev[p]
+	return path
 
 
 func _talk() -> void:
@@ -350,5 +494,7 @@ func _on_menu(_i: int, item: String) -> void:
 			var err := gd.save_to(gd.default_save_path())
 			gd.save_to(GameData.last_save_path())
 			_dialog.show_lines(["Your journey has been recorded." if err == OK else "Could not save (error %d)." % err])
-		"Title":
+		"Title Screen":
 			quit_to_title.emit()
+		"Quit Game":
+			get_tree().quit()

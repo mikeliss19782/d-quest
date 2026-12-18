@@ -58,15 +58,29 @@ func get_character(id: String) -> Dictionary:
 
 
 ## Character code of the tile at (x, y) on a map, or "" if outside.
+## Order: hand edits ("overrides"), baked "rows", then the procedural terrain.
 static func tile_at(map: Dictionary, x: int, y: int) -> String:
 	if y < 0 or y >= int(map["height"]) or x < 0 or x >= int(map["width"]):
 		return ""
-	return (map["rows"][y] as String)[x]
+	var ov: Dictionary = map.get("overrides", {})
+	if not ov.is_empty():
+		var key := "%d,%d" % [x, y]
+		if ov.has(key):
+			return ov[key]
+	if map.has("rows"):
+		return (map["rows"][y] as String)[x]
+	return WorldSampler.for_map(map).tile(x, y)
 
 
+## Changes one tile. Baked maps edit their rows; procedural maps record an override.
 static func set_tile(map: Dictionary, x: int, y: int, c: String) -> void:
-	var row: String = map["rows"][y]
-	map["rows"][y] = row.substr(0, x) + c + row.substr(x + 1)
+	if map.has("rows"):
+		var row: String = map["rows"][y]
+		map["rows"][y] = row.substr(0, x) + c + row.substr(x + 1)
+	else:
+		if not map.has("overrides"):
+			map["overrides"] = {}
+		map["overrides"]["%d,%d" % [x, y]] = c
 
 
 # --- saving / loading -------------------------------------------------------
@@ -98,6 +112,17 @@ func _fix_number_types() -> void:
 		for n: Dictionary in map.get("npcs", []):
 			for k in ["x", "y", "sprite"]:
 				n[k] = int(n[k])
+		for site: Dictionary in map.get("sites", []):
+			site["x"] = int(site["x"])
+			site["y"] = int(site["y"])
+		if map.get("terrain") is Dictionary:
+			for k in ["elev_seed", "moist_seed"]:
+				map["terrain"][k] = int(map["terrain"][k])
+		var roads: Array = []
+		for r: Array in map.get("roads", []):
+			roads.append([int(r[0]), int(r[1]), int(r[2]), int(r[3])])
+		if map.has("roads"):
+			map["roads"] = roads
 		if map.get("exit") is Dictionary:
 			for k in ["x", "y"]:
 				map["exit"][k] = int(map["exit"][k])
