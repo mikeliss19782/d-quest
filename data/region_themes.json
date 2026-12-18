@@ -1,0 +1,13 @@
+{
+  "_doc": "Region themes. Each named region of a world gets one. 'bias' nudges the terrain inside the region (fading out at its borders): moist + = wetter (forest, swamp), moist - = drier; elev + = hillier; cold + = snowier; heat + = deserts allowed further from the equator; lakes + = more lakes. 'nouns' and 'adjectives' build names like 'Crashell Swamp' or 'The Ashen Wastes'. 'color' is how the region is tinted on the builder map.",
+  "themes": [
+    {"id": "plains",    "label": "Plains",    "bias": {},                                         "nouns": ["Plains", "Fields", "Meadows", "Downs", "Vale", "Steppe"],      "adjectives": ["Golden", "Windswept", "Quiet", "Green", "Endless"],   "color": "#e0d060"},
+    {"id": "forest",    "label": "Forest",    "bias": {"moist": 0.14},                            "nouns": ["Forest", "Woods", "Wilds", "Thicket", "Weald", "Grove"],     "adjectives": ["Whispering", "Elder", "Tangled", "Dark", "Ancient"],  "color": "#30a040"},
+    {"id": "swamp",     "label": "Swamp",     "bias": {"moist": 0.26, "elev": -0.02},             "nouns": ["Swamp", "Marsh", "Fen", "Bog", "Mire", "Morass"],           "adjectives": ["Sunken", "Weeping", "Rotting", "Misty", "Drowned"],   "color": "#708040"},
+    {"id": "desert",    "label": "Desert",    "bias": {"moist": -0.28, "heat": 0.5},              "nouns": ["Desert", "Sands", "Dunes", "Expanse", "Flats"],              "adjectives": ["Burning", "Sunscorched", "Shifting", "Bleached", "Red"], "color": "#f0b060"},
+    {"id": "tundra",    "label": "Tundra",    "bias": {"cold": 0.3},                              "nouns": ["Tundra", "Frostlands", "Snowfields", "Glacier", "Reach"],   "adjectives": ["Frozen", "Silent", "White", "Bitter", "Pale"],        "color": "#c0e0ff"},
+    {"id": "highlands", "label": "Highlands", "bias": {"elev": 0.08},                             "nouns": ["Highlands", "Peaks", "Crags", "Heights", "Spires"],         "adjectives": ["Broken", "Iron", "Howling", "Grey", "Thunder"],       "color": "#a07850"},
+    {"id": "wastes",    "label": "Wastes",    "bias": {"moist": -0.18, "elev": 0.03, "heat": 0.3}, "nouns": ["Wastes", "Barrens", "Badlands", "Scar", "Ashfields"],      "adjectives": ["Ashen", "Cursed", "Hollow", "Blighted", "Scorched"],  "color": "#909090"},
+    {"id": "lakelands", "label": "Lakelands", "bias": {"lakes": 0.25, "moist": 0.05},             "nouns": ["Lakelands", "Waters", "Shallows", "Meres", "Pools"],        "adjectives": ["Silver", "Mirrored", "Bright", "Shimmering", "Still"], "color": "#60a0e0"}
+  ]
+}

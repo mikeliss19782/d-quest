@@ -2,7 +2,8 @@ class_name Codex
 extends PanelContainer
 ## A full-screen book of everything the generator made: world, history,
 ## factions, heroes, bestiary (with sprites) and quests.
-## Left/Right turns pages, Up/Down scrolls, X/Esc closes.
+## Left/Right turns pages, Up/Down scrolls, X/Esc closes. With the mouse:
+## click Prev/Next/Close, scroll with the wheel.
 
 signal closed
 
@@ -10,7 +11,7 @@ var gd: GameData
 var _pages: Array = [] # each: {"title": String, "build": Callable}
 var _page := 0
 var _header := RetroTheme.label("", RetroTheme.ACCENT)
-var _footer := RetroTheme.label("<- ->  page    X  close", RetroTheme.DIM)
+var _footer := HBoxContainer.new()
 var _body := ScrollContainer.new()
 
 
@@ -26,6 +27,14 @@ func _init(p_gd: GameData) -> void:
 	_body.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_body.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	vb.add_child(_body)
+	# Clickable page buttons; keyboard still works.
+	_footer.add_theme_constant_override("separation", 16)
+	_footer.add_child(_button("< Prev", func() -> void: _turn(-1)))
+	_footer.add_child(_button("Next >", func() -> void: _turn(1)))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_footer.add_child(spacer)
+	_footer.add_child(_button("Close", func() -> void: closed.emit()))
 	vb.add_child(_footer)
 	_make_pages()
 	_show_page()
@@ -47,9 +56,20 @@ func _make_pages() -> void:
 	for d: Dictionary in lore.get("deities", []):
 		fac += "%s, god of %s\n" % [d["name"], d["domain"]]
 	fac += "\n[color=#3cbcfc]Places[/color]\n"
-	for s: Dictionary in gd.get_map("overworld").get("sites", []):
-		fac += "%s (%s)\n" % [s["name"], s["kind"]]
+	var sites: Array = gd.get_map("overworld").get("sites", [])
+	for s: Dictionary in sites.slice(0, 60):
+		fac += "%s (%s) at %d,%d\n" % [s["name"], s["kind"], s["x"], s["y"]]
+	if sites.size() > 60:
+		fac += "...and %d more\n" % (sites.size() - 60)
 	_pages.append({"title": "Factions & Places", "text": fac})
+	var regions: Array = gd.get_map("overworld").get("regions", [])
+	if not regions.is_empty():
+		var reg := "[color=#3cbcfc]Regions[/color] (danger rank 1-50)\n"
+		var sorted: Array = regions.duplicate()
+		sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["difficulty"]) < int(b["difficulty"]))
+		for r: Dictionary in sorted:
+			reg += "Rank %d  %s (%s)\n" % [int(r["difficulty"]), r["name"], ContentDB.region_theme(r.get("theme", "")).get("label", "")]
+		_pages.append({"title": "Regions", "text": reg})
 	var heroes := ""
 	for c: Dictionary in gd.data["characters"]:
 		heroes += "[color=#f8b800]%s[/color]  %s\n" % [c["name"], c["class"]]
@@ -106,6 +126,24 @@ func _show_page() -> void:
 	_body.scroll_vertical = 0
 
 
+func _button(text: String, action: Callable) -> Label:
+	var l := RetroTheme.label(text, RetroTheme.DIM)
+	l.mouse_filter = Control.MOUSE_FILTER_STOP
+	l.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	l.mouse_entered.connect(func() -> void: l.add_theme_color_override("font_color", RetroTheme.ACCENT))
+	l.mouse_exited.connect(func() -> void: l.add_theme_color_override("font_color", RetroTheme.DIM))
+	l.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			l.accept_event()
+			action.call())
+	return l
+
+
+func _turn(step: int) -> void:
+	_page = (_page + step + _pages.size()) % _pages.size()
+	_show_page()
+
+
 func _short(s: String, n: int) -> String:
 	return s if s.length() <= n else s.substr(0, n - 1) + "."
 
@@ -114,11 +152,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 	if event.is_action_pressed("ui_right"):
-		_page = (_page + 1) % _pages.size()
-		_show_page()
+		_turn(1)
 	elif event.is_action_pressed("ui_left"):
-		_page = (_page - 1 + _pages.size()) % _pages.size()
-		_show_page()
+		_turn(-1)
 	elif event.is_action_pressed("ui_down"):
 		_body.scroll_vertical += 24
 	elif event.is_action_pressed("ui_up"):

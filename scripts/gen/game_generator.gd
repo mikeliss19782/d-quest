@@ -24,18 +24,21 @@ const DEPENDENTS := {
 	"encounters": [],
 }
 
+## Options not given fall back to WorldOptions.defaults(), except the size:
+## a plain generate(seed) makes a Small 128x128 world.
+## towns/caves/enemies/regions 0 = pick automatically from the world size.
+## options.keep_regions = kept regions (see RegionStamp) to build around.
 const DEFAULT_OPTIONS := {
+	"size_preset": "Small",
 	"world_width": 128,
 	"world_height": 128,
-	"towns": 5,
-	"caves": 3,
-	"enemies": 30,
 }
 
 
 static func generate(game_seed: int, opts: Dictionary = {}) -> GameData:
-	var o := DEFAULT_OPTIONS.duplicate()
-	o.merge(opts, true)
+	var base := DEFAULT_OPTIONS.duplicate()
+	base.merge(opts, true)
+	var o := WorldOptions.complete(base)
 	var gd := GameData.empty(game_seed)
 	gd.data["meta"]["generator_version"] = GENERATOR_VERSION
 	gd.data["meta"]["options"] = o
@@ -63,7 +66,7 @@ static func reroll(gd: GameData, section: String, new_seed: int = -1) -> void:
 static func run_section(gd: GameData, section: String) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(gd.data["meta"]["section_seeds"][section])
-	var o: Dictionary = gd.data["meta"].get("options", DEFAULT_OPTIONS)
+	var o: Dictionary = WorldOptions.complete(gd.data["meta"].get("options", DEFAULT_OPTIONS))
 	match section:
 		"lore": LoreGen.generate(gd, rng)
 		"world":
