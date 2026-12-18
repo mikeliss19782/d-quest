@@ -1,0 +1,20 @@
+{
+  "_doc": "Syllables used by the name generator. Each style is a set of start/middle/end pieces. Edit freely to change the flavor of generated names.",
+  "styles": {
+    "place":   {"start": ["Al", "Bran", "Cor", "Dun", "El", "Fen", "Gal", "Hal", "Ir", "Kel", "Lor", "Mar", "Nor", "Os", "Pel", "Quel", "Ros", "Sil", "Tor", "Ul", "Val", "Wen", "Yar", "Zan"],
+                "middle": ["a", "e", "i", "o", "u", "ar", "en", "il", "or", "an", "eth", "ow"],
+                "end": ["dor", "heim", "ford", "mere", "wick", "gard", "holm", "vale", "ton", "moor", "rith", "stead", "burg", "reach", "fall", "haven"]},
+    "person":  {"start": ["Ad", "Bel", "Cas", "Dar", "Ed", "Fal", "Gwen", "Hel", "Is", "Jor", "Kai", "Lia", "Mor", "Nia", "Or", "Per", "Ren", "Sa", "Tam", "Ul", "Vic", "Wil", "Ya", "Zel"],
+                "middle": ["a", "e", "i", "o", "an", "el", "ri", "da", "lo", "mi"],
+                "end": ["n", "ra", "dric", "wyn", "eth", "is", "ia", "or", "us", "ana", "ric", "elle", "an", "o", "ith"]},
+    "monster": {"start": ["Gr", "Sk", "Zz", "Kr", "Bl", "Gl", "Sn", "Dr", "Th", "Vr", "Mu", "Pl"],
+                "middle": ["u", "o", "a", "ee", "ug", "ok", "im", "ax"],
+                "end": ["bit", "gor", "lump", "nash", "rax", "zle", "mok", "thrax", "gub", "wing", "fang"]},
+    "dark":    {"start": ["Mal", "Mor", "Vor", "Zar", "Nex", "Thar", "Kael", "Dra", "Xer", "Gol"],
+                "middle": ["a", "o", "u", "ae", "eth", "uz", "ok"],
+                "end": ["goth", "nax", "zul", "mos", "rath", "thul", "vex", "gar", "mor"]},
+    "holy":    {"start": ["Ae", "Sol", "Lu", "Ser", "Ori", "Cel", "Ith", "Hal"],
+                "middle": ["a", "e", "i", "ar", "el", "ia"],
+                "end": ["is", "on", "ara", "iel", "os", "ea", "ion"]}
+  }
+}

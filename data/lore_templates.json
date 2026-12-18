@@ -1,0 +1,30 @@
+{
+  "_doc": "Text templates for the lore generator. Words in {braces} are filled in from generated names and the word lists below. Add lines to get more variety.",
+  "words": {
+    "artifact": ["Crown", "Orb", "Blade", "Lantern", "Chalice", "Sigil", "Harp", "Mirror", "Seal", "Staff"],
+    "artifact_adj": ["Sunlit", "Silver", "First", "Starforged", "Ancient", "Sleeping", "Hollow", "Ember"],
+    "calamity": ["the Long Night", "the Sundering", "the Ash Winter", "the Drowning", "the Silent Plague", "the Shattering"],
+    "villain_title": ["the Hollow King", "the Ashen Sorcerer", "Witch of the Deep Wood", "the Pale Tyrant", "Lord of Crows", "the Undying Queen", "the Iron Prophet"],
+    "faction_kind": ["Order", "Guild", "Circle", "Brotherhood", "Covenant", "League", "Clan", "Court"],
+    "faction_trait": ["Lantern", "Iron", "Thorn", "Tide", "Raven", "Gilded", "Ash", "Star", "Oak", "Wolf"],
+    "deity_domain": ["the sun", "the tides", "the harvest", "war", "the dead", "the stars", "the forge", "dreams", "storms"],
+    "hero_mark": ["a birthmark shaped like a star", "eyes the color of the old sea", "the blood of the first kings", "a voice the wind obeys", "no memory of their childhood"]
+  },
+  "summary": [
+    "{world} was once united under the {artifact_adj} {artifact}. Since {calamity}, the land has splintered, and {villain}, {villain_title}, gathers monsters in the dark places.",
+    "Long ago, {calamity} broke {world} apart. Now {villain}, {villain_title}, rises again, and the {artifact_adj} {artifact} that once sealed them is lost.",
+    "In {world}, the old songs warned of {villain}, {villain_title}. The {artifact_adj} {artifact} kept the peace for a thousand years, until {calamity} returned."
+  ],
+  "eras": [
+    "The Age of {founder}: {founder} raised the first walls of {capital} and forged the {artifact_adj} {artifact}.",
+    "The Golden Years: the {faction} kept the roads safe and trade flowed between {town_a} and {town_b}.",
+    "{calamity_cap}: {villain} broke free, and {town_a} fell silent for a generation.",
+    "The Quiet Decline: the {artifact} was hidden, and its resting place forgotten by all but the sages.",
+    "The Present Day: monsters walk the roads again, and the king of {capital} looks for a hero."
+  ],
+  "prophecy": [
+    "When the {artifact} wakes, one born with {hero_mark} will walk from {capital} to the edge of the world.",
+    "The sages say a child with {hero_mark} will carry the {artifact_adj} {artifact} into the lair of {villain}.",
+    "Three towers will fall and one hero with {hero_mark} will stand. So it is written in {town_a}."
+  ]
+}

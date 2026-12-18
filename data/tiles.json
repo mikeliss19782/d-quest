@@ -1,0 +1,32 @@
+{
+  "_doc": "Tile definitions. 'char' is the letter used in map rows, 'atlas' is the cell index in the atlas image (left-to-right, top-to-bottom). 'encounter' is the chance per step of a random battle (0-1).",
+  "tile_size": 16,
+  "atlas": "res://assets/tiles/overworld.png",
+  "atlas_columns": 8,
+  "tiles": [
+    {"id": "deep_water", "char": "~", "atlas": 0,  "walkable": false, "encounter": 0.0},
+    {"id": "water",      "char": "w", "atlas": 1,  "walkable": false, "encounter": 0.0},
+    {"id": "sand",       "char": ":", "atlas": 2,  "walkable": true,  "encounter": 0.04},
+    {"id": "grass",      "char": ".", "atlas": 3,  "walkable": true,  "encounter": 0.04},
+    {"id": "forest",     "char": "f", "atlas": 4,  "walkable": true,  "encounter": 0.08},
+    {"id": "hills",      "char": "h", "atlas": 5,  "walkable": true,  "encounter": 0.10},
+    {"id": "mountain",   "char": "M", "atlas": 6,  "walkable": false, "encounter": 0.0},
+    {"id": "swamp",      "char": "s", "atlas": 7,  "walkable": true,  "encounter": 0.12},
+    {"id": "snow",       "char": "*", "atlas": 8,  "walkable": true,  "encounter": 0.08},
+    {"id": "town",       "char": "T", "atlas": 9,  "walkable": true,  "encounter": 0.0},
+    {"id": "castle",     "char": "C", "atlas": 10, "walkable": true,  "encounter": 0.0},
+    {"id": "cave",       "char": "V", "atlas": 11, "walkable": true,  "encounter": 0.0},
+    {"id": "bridge",     "char": "=", "atlas": 12, "walkable": true,  "encounter": 0.02},
+    {"id": "path",       "char": "_", "atlas": 13, "walkable": true,  "encounter": 0.0},
+    {"id": "wall",       "char": "#", "atlas": 14, "walkable": false, "encounter": 0.0},
+    {"id": "floor",      "char": ",", "atlas": 15, "walkable": true,  "encounter": 0.0},
+    {"id": "roof",       "char": "R", "atlas": 16, "walkable": false, "encounter": 0.0},
+    {"id": "door",       "char": "D", "atlas": 17, "walkable": true,  "encounter": 0.0},
+    {"id": "cave_floor", "char": "o", "atlas": 18, "walkable": true,  "encounter": 0.10},
+    {"id": "cave_wall",  "char": "X", "atlas": 19, "walkable": false, "encounter": 0.0},
+    {"id": "stairs_up",  "char": "<", "atlas": 20, "walkable": true,  "encounter": 0.0},
+    {"id": "counter",    "char": "c", "atlas": 21, "walkable": false, "encounter": 0.0},
+    {"id": "flowers",    "char": "'", "atlas": 22, "walkable": true,  "encounter": 0.0},
+    {"id": "tree",       "char": "t", "atlas": 23, "walkable": false, "encounter": 0.0}
+  ]
+}
