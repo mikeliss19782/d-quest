@@ -87,6 +87,19 @@ func _run() -> void:
 	await key(KEY_DOWN)
 	await key(KEY_DOWN)
 	await snap("09_world_settings_scrolled")
+	var panel: SettingsList = bs._stack.back()
+	for r in panel.rows.size():
+		if panel.rows[r]["key"] == "enemies":
+			panel.index = r
+	panel._activate(panel.index)
+	await wait(3)
+	await snap("09b_number_picker")
+	var picker: NumberPicker = bs.get_children().back()
+	picker._choose(2)
+	await wait(3)
+	await snap("09c_number_picker_cascade")
+	picker.cancelled.emit()
+	await wait(3)
 	await bs._close_all()
 	bs._open_regions()
 	await wait(3)
@@ -135,4 +148,10 @@ func _run() -> void:
 	await wait(15)
 	await snap("17_wrap_seam")
 	print("player at ", main._current.player_cell, " norm ", main._current._norm(main._current.player_cell))
+	# Terrain variety on a huge world.
+	for v in [20, 80]:
+		var big := GameGenerator.generate(4242, {"world_width": 64000, "world_height": 64000, "volatility": v})
+		main._swap(WorldView.new(big))
+		await wait(20)
+		await snap("18_terrain_64000_vol%d" % v)
 	quit()

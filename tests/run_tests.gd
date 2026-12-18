@@ -20,6 +20,8 @@ func _init() -> void:
 	_test_regions()
 	_test_kept_regions()
 	_test_huge_world()
+	_test_terrain_variety()
+	_test_number_picker()
 	print("Done in %d ms, %d failure(s)." % [Time.get_ticks_msec() - t0, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -370,3 +372,54 @@ func _test_huge_world() -> void:
 	for p: Vector2i in WorldSampler.road_cells(Vector2i(first_road[0], first_road[1]), Vector2i(first_road[2], first_road[3])):
 		ok = ok and ContentDB.is_walkable_char(GameData.tile_at(ow, p.x, p.y))
 	check(ok, "a %d-tile road across it is walkable" % WorldSampler.road_cells(Vector2i(first_road[0], first_road[1]), Vector2i(first_road[2], first_road[3])).size())
+
+
+func _test_terrain_variety() -> void:
+	print("Terrain types and volatility")
+	var natural: Array = ContentDB.tiles()["tiles"].filter(func(t: Dictionary) -> bool: return t.has("family"))
+	check(natural.size() >= 50, "%d terrain types" % natural.size())
+	check(natural.all(func(t: Dictionary) -> bool: return t["variants"].size() == 8), "each has 8 looks")
+	var seen := {}
+	for seed_n in [1, 2, 3]:
+		var gd := GameGenerator.generate(seed_n, {"world_width": 2048, "world_height": 2048})
+		var ow := gd.get_map("overworld")
+		for y in range(0, 2048, 8):
+			for x in range(0, 2048, 8):
+				seen[GameData.tile_at(ow, x, y)] = true
+	var used: int = natural.filter(func(t: Dictionary) -> bool: return seen.has(t["char"])).size()
+	check(used >= 40, "%d of them appear in three 2048 worlds" % used)
+	# Walk 3000 tiles across a 64000 world: higher volatility = more changes of terrain.
+	var changes := {}
+	for vol in [10, 90]:
+		var gd := GameGenerator.generate(77, {"world_width": 64000, "world_height": 64000, "volatility": vol})
+		var ow := gd.get_map("overworld")
+		var st: Dictionary = gd.data["world"]["start"]
+		var last := ""
+		var n := 0
+		var kinds := {}
+		for i in 3000:
+			var c := GameData.tile_at(ow, int(st["x"]) + i, int(st["y"]))
+			if c != last:
+				n += 1
+			last = c
+			kinds[c] = true
+		changes[vol] = [n, kinds.size()]
+	check(changes[90][0] > changes[10][0] * 2, "volatility 90 changes terrain more often than 10 (%d vs %d changes)" % [changes[90][0], changes[10][0]])
+	check(changes[90][1] >= 10, "a 3000-tile walk at volatility 90 crosses %d kinds of terrain" % changes[90][1])
+
+
+func _test_number_picker() -> void:
+	print("Number picker")
+	var p := NumberPicker.new("Width", 64, 128000, 1024)
+	var depth := 0
+	while p._cells.any(func(c: Dictionary) -> bool: return c["from"] != c["to"] and c["from"] >= 0) and depth < 8:
+		var cell := 1 if p._levels.size() > 1 else 0
+		p._choose(cell + 3)
+		depth += 1
+	check(depth <= 4 and p._cells.size() <= 61, "any of 128000 numbers is %d clicks away" % (depth + 1))
+	var got := [-1]
+	p.picked.connect(func(v: int) -> void: got[0] = v)
+	p._edit.text = "99999999"
+	p._submit_typed()
+	check(got[0] == 128000, "typed numbers are kept within range")
+	p.free()

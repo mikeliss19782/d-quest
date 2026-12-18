@@ -35,12 +35,12 @@ static func generate(gd: GameData, rng: RandomNumberGenerator, opts: Dictionary)
 	var cave_count: int = int(o["caves"]) if int(o["caves"]) > 0 else counts.y
 
 	var terrain := {
-		"v": 2,
+		"v": 3, # 3 = 60 terrain types and volatility
 		"elev_seed": rng.randi() & 0x7fffffff, "moist_seed": rng.randi() & 0x7fffffff,
 		"river_seed": rng.randi() & 0x7fffffff, "lake_seed": rng.randi() & 0x7fffffff,
 		"params": {},
 	}
-	for k in ["land_scale", "coast", "snow", "heat", "rivers", "lakes"]:
+	for k in ["land_scale", "coast", "snow", "heat", "rivers", "lakes", "volatility"]:
 		terrain["params"][k] = int(o[k])
 	var map := {
 		"id": "overworld",
@@ -426,9 +426,9 @@ static func _land_spot(rng: RandomNumberGenerator, sampler: WorldSampler, taken:
 
 
 static func _near_highland(sampler: WorldSampler, p: Vector2i) -> bool:
-	var hi := [ContentDB.char_of("hills"), ContentDB.char_of("mountain")]
 	for d: Vector2i in DIRS:
-		if sampler.natural(p.x + d.x, p.y + d.y) in hi:
+		var fam: String = ContentDB.tile_by_char(sampler.natural(p.x + d.x, p.y + d.y)).get("family", "")
+		if fam == "hills" or fam == "mountain":
 			return true
 	return false
 

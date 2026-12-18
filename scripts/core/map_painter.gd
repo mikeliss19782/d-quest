@@ -13,17 +13,27 @@ const DANGER := 2
 static var _colors: Dictionary = {}
 
 
+## Map color of a tile: the average color of its picture in the atlas.
 static func color_of(ch: String) -> Color:
 	if _colors.is_empty():
-		var by_id := {
-			"deep_water": Color8(0, 40, 150), "water": Color8(0, 88, 248), "sand": Color8(252, 216, 168),
-			"grass": Color8(88, 200, 84), "forest": Color8(0, 120, 20), "hills": Color8(150, 180, 70),
-			"mountain": Color8(130, 80, 30), "swamp": Color8(88, 112, 56), "snow": Color8(240, 248, 255),
-			"path": Color8(228, 160, 96), "bridge": Color8(190, 120, 60), "town": Color8(230, 30, 30),
-			"castle": Color8(248, 184, 0), "cave": Color8(30, 30, 30), "shrine": Color8(180, 120, 255),
-		}
-		for id: String in by_id:
-			_colors[ContentDB.char_of(id)] = by_id[id]
+		var info := ContentDB.tiles()
+		var img: Image = (load(info["atlas"]) as Texture2D).get_image()
+		if img.is_compressed():
+			img.decompress()
+		var cols: int = info["atlas_columns"]
+		var ts: int = info["tile_size"]
+		for t: Dictionary in info["tiles"]:
+			var a := int(t["atlas"])
+			var sum := Color(0, 0, 0, 0)
+			for y in ts:
+				for x in ts:
+					sum += img.get_pixel((a % cols) * ts + x, (a / cols) * ts + y)
+			_colors[t["char"]] = Color(sum.r / (ts * ts), sum.g / (ts * ts), sum.b / (ts * ts))
+		# Sites stand out on the map.
+		_colors[ContentDB.char_of("town")] = Color8(230, 30, 30)
+		_colors[ContentDB.char_of("castle")] = Color8(248, 184, 0)
+		_colors[ContentDB.char_of("cave")] = Color8(30, 30, 30)
+		_colors[ContentDB.char_of("shrine")] = Color8(180, 120, 255)
 	return _colors.get(ch, Color8(255, 0, 255))
 
 

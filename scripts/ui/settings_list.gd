@@ -1,10 +1,11 @@
 class_name SettingsList
 extends PanelContainer
 ## A window of settings rows, each "Name   < value >", in the retro style.
-## Keyboard: Up/Down pick a row, Left/Right change it, Z/Enter types a number
-## (or runs an action row), X/Esc closes. Mouse: click the left half of a
-## value to lower it and the right half to raise it, click a name to type a
-## number, wheel to scroll. A help line explains the selected row.
+## Keyboard: Up/Down pick a row, Left/Right change it, Z/Enter opens the
+## number picker (type the number, or click through ranges) or runs an action
+## row, X/Esc closes. Mouse: click "<" or ">" to step, click the number (or
+## the name) to open the number picker, wheel to scroll. A help line explains
+## the selected row.
 ##
 ## Row kinds: int, percent, choice (with "choices" and "labels"), preset
 ## (size presets + Custom), toggle, text (shown, edited through a prompt),
@@ -30,7 +31,7 @@ var _box := VBoxContainer.new()
 var _title := RetroTheme.label("", RetroTheme.ACCENT)
 var _labels: Array = []
 var _help := RetroTheme.label("", RetroTheme.DIM)
-var _prompt: RetroPrompt
+var _prompt: Control
 var _blink := 0.0
 
 
@@ -184,16 +185,19 @@ func _activate(i: int) -> void:
 
 func _ask_number(i: int) -> void:
 	var row: Dictionary = rows[i]
-	_prompt = RetroPrompt.new("%s (%d-%d):" % [row["label"], int(row.get("min", 0)), int(row.get("max", 100))], str(values.get(row["key"], 0)), true)
-	_prompt.position = Vector2(20, 60)
+	var picker := NumberPicker.new(str(row["label"]), int(row.get("min", 0)), int(row.get("max", 100)), int(values.get(row["key"], 0)))
+	picker.position = Vector2(8, 24)
 	active = false
-	_prompt.submitted.connect(func(text: String) -> void:
-		if text.is_valid_int():
-			values[row["key"]] = clampi(int(text), int(row.get("min", 0)), int(row.get("max", 100)))
-			changed.emit(row["key"], values[row["key"]])
-		_close_prompt())
-	_prompt.cancelled.connect(_close_prompt)
-	add_sibling(_prompt)
+	picker.picked.connect(_on_number_picked.bind(row))
+	picker.cancelled.connect(_close_prompt)
+	_prompt = picker
+	add_sibling(picker)
+
+
+func _on_number_picked(v: int, row: Dictionary) -> void:
+	values[row["key"]] = v
+	changed.emit(row["key"], v)
+	_close_prompt()
 
 
 func _close_prompt() -> void:
@@ -222,14 +226,25 @@ func _on_row_input(event: InputEvent, i: int) -> void:
 				cancelled.emit()
 			MOUSE_BUTTON_LEFT:
 				index = i
-				var row: Dictionary = rows[i]
-				var value_x := (2 + NAME_W) * RetroTheme.FONT_SIZE
-				var kind: String = row.get("kind", "int")
-				if kind == "action" or kind == "text" or event.position.x < value_x:
-					_activate(i)
-				else:
-					var end := (_labels[i] as Label).get_minimum_size().x
-					bump(i, -1 if event.position.x < (value_x + end) * 0.5 else 1)
+				_click_row(i, int(event.position.x / RetroTheme.FONT_SIZE))
+
+
+## A click at character column col of row i: "<" steps down, ">" steps up,
+## the name or the value opens it (number picker, text box, next choice).
+func _click_row(i: int, col: int) -> void:
+	var row: Dictionary = rows[i]
+	var kind: String = row.get("kind", "int")
+	if kind == "action" or kind == "text":
+		_activate(i)
+		return
+	var lt := 2 + NAME_W + 1 # column of "<"
+	var gt := lt + 2 + value_text(row).length() + 1 # column of ">"
+	if col >= lt - 1 and col <= lt:
+		bump(i, -1)
+	elif col >= gt:
+		bump(i, 1)
+	else:
+		_activate(i)
 
 
 func _gui_input(event: InputEvent) -> void:
