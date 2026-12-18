@@ -6,7 +6,11 @@ keep the same grid (16x16 cells) and the same cell order, and the game picks the
 """
 import os
 import random
+import sys
 from PIL import Image, ImageDraw
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import terrain_art  # noqa: E402  (the 60 overworld terrain types, 8 looks each)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = 16
@@ -154,7 +158,10 @@ def tiles():
     d.ellipse((6, 5, 9, 9), fill=P["lblue"], outline=P["purple"])
     out.append(img)
 
-    cols = 8
+    # Cells 0-24 above are the original tiles (town, castle and cave tiles still use
+    # them); the overworld terrain types and their variants come after.
+    out = terrain_art.build(out, ROOT)
+    cols = 32
     rows = (len(out) + cols - 1) // cols
     sheet = Image.new("RGBA", (cols * T, rows * T))
     for i, t in enumerate(out):

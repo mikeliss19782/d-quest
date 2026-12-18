@@ -69,7 +69,8 @@ static func pick_enemy(gd: GameData, map: Dictionary, x: int, y: int, rng: Rando
 					break
 		if zone.is_empty():
 			return {}
-		var tile_id: String = ContentDB.tile_by_char(GameData.tile_at(map, x, y)).get("id", "")
+		var td := ContentDB.tile_by_char(GameData.tile_at(map, x, y))
+		var tile_id: String = td.get("habitat", td.get("id", ""))
 		for id: String in zone["enemies"]:
 			var e := gd.get_enemy(id)
 			if tile_id in e.get("habitats", []):

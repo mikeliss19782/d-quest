@@ -99,10 +99,10 @@ func _build_tileset() -> TileSet:
 	src.texture_region_size = Vector2i(TILE, TILE)
 	var cols: int = info["atlas_columns"]
 	for t: Dictionary in info["tiles"]:
-		var a := int(t["atlas"])
-		var coords := Vector2i(a % cols, a / cols)
-		if not src.has_tile(coords):
-			src.create_tile(coords)
+		for a: int in [int(t["atlas"])] + Array(t.get("variants", [])).map(func(v: Variant) -> int: return int(v)):
+			var coords := Vector2i(a % cols, a / cols)
+			if not src.has_tile(coords):
+				src.create_tile(coords)
 	ts.add_source(src, 0)
 	return ts
 
@@ -247,8 +247,21 @@ func _draw_rect(r: Rect2i) -> void:
 	var cols: int = ContentDB.tiles()["atlas_columns"]
 	for y in range(r.position.y, r.end.y):
 		for x in range(r.position.x, r.end.x):
-			var a := int(ContentDB.tile_by_char(GameData.tile_at(map, x, y)).get("atlas", 0))
+			var td := ContentDB.tile_by_char(GameData.tile_at(map, x, y))
+			var a := int(td.get("atlas", 0))
+			var vs: Array = td.get("variants", [])
+			if vs.size() > 1:
+				# Same spot, same look; neighbors get different looks.
+				var c := _norm(Vector2i(x, y))
+				a = int(vs[variant_index(c.x, c.y, vs.size())])
 			_tilemap.set_cell(Vector2i(x, y) - _origin, 0, Vector2i(a % cols, a / cols))
+
+
+## Which of a tile's looks to show at a cell (a fixed scramble of x and y).
+static func variant_index(x: int, y: int, n: int) -> int:
+	var hsh := (x * 73856093) ^ (y * 19349663)
+	hsh = (hsh ^ (hsh >> 13)) * 1274126177
+	return ((hsh ^ (hsh >> 16)) & 0x7fffffff) % n
 
 
 ## Queues the chunks around the hero and drops far-away ones.

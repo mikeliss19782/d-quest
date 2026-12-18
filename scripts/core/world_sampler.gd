@@ -28,6 +28,18 @@ var moist := FastNoiseLite.new()
 var river := FastNoiseLite.new()
 var lake := FastNoiseLite.new()
 var warp := FastNoiseLite.new() # wobbles region borders so they aren't straight
+# Volatility (worlds of version 3+): local noise so the land keeps changing as
+# you walk, whatever the world size, and picks among the 60 terrain types.
+var flavor := FastNoiseLite.new()
+var flavor2 := FastNoiseLite.new()
+var detail_e := FastNoiseLite.new()
+var detail_m := FastNoiseLite.new()
+var _v := 2
+var _vol := 0.5
+var _patch := 100.0
+var _themes: Array = [] # per free region: theme id
+var _theme := ""
+var _water_chars: Dictionary = {}
 var _warp_amp := 0.0
 var t: Dictionary = {}
 var p: Dictionary = {} # slider values used while sampling
@@ -89,8 +101,10 @@ static func clear_cache() -> void:
 
 
 func setup(map: Dictionary) -> void:
-	for id in ["deep_water", "water", "sand", "grass", "forest", "hills", "mountain", "swamp", "snow", "path", "bridge"]:
-		_c[id] = ContentDB.char_of(id)
+	for td: Dictionary in ContentDB.tiles()["tiles"]:
+		_c[td["id"]] = td["char"]
+		if td.get("family", "") in ["water", "deep"]:
+			_water_chars[td["char"]] = true
 	var terrain: Dictionary = map["terrain"]
 	w = int(map["width"])
 	h = int(map["height"])
@@ -98,6 +112,7 @@ func setup(map: Dictionary) -> void:
 	wrap_x = wrap == "globe" or wrap == "torus"
 	wrap_y = wrap == "torus"
 	legacy = not terrain.has("v")
+	_v = int(terrain.get("v", 1))
 	p = terrain.get("params", {})
 	configure_noise(self, terrain)
 	t = terrain.get("thresholds", {})
@@ -134,6 +149,7 @@ func set_regions(p_regions: Array) -> void:
 	_stamps.clear()
 	_bias.clear()
 	_free_ids = PackedInt32Array()
+	_themes.clear()
 	var pts := PackedVector2Array()
 	var themes := {}
 	for th: Dictionary in ContentDB.region_themes():
@@ -150,6 +166,7 @@ func set_regions(p_regions: Array) -> void:
 		_free_ids.append(i)
 		pts.append(Vector2(float(r["x"]), float(r["y"])))
 		_bias.append(themes.get(r.get("theme", "plains"), {}).get("bias", {}))
+		_themes.append(r.get("theme", "plains"))
 	_free_index = PointIndex.make(pts, w, h, wrap_x, wrap_y) if not pts.is_empty() else null
 	var spacing := sqrt(float(w) * h / maxf(1.0, regions.size()))
 	_band = maxf(4.0, spacing * 0.35)
@@ -179,6 +196,10 @@ static func configure_noise(s: WorldSampler, terrain: Dictionary) -> void:
 	s.elev.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	s.elev.frequency = 0.022 * scale / land
 	s.elev.fractal_octaves = 5 if s.legacy else 3 + int(round(coast * 4))
+	if s._v >= 3 and size > 4096.0:
+		# Huge worlds get extra octaves, so hills, coasts and valleys still
+		# show up every few screens instead of every few thousand tiles.
+		s.elev.fractal_octaves = mini(s.elev.fractal_octaves + int(round(log(size / 4096.0) / log(2.0))), 10)
 	s.elev.fractal_gain = 0.5 if s.legacy else 0.35 + coast * 0.3
 	s.moist.seed = int(terrain["moist_seed"])
 	s.moist.frequency = 0.03 * scale
@@ -191,6 +212,27 @@ static func configure_noise(s: WorldSampler, terrain: Dictionary) -> void:
 	s.lake.frequency = s.elev.frequency * 4.0
 	s.lake.fractal_octaves = 2
 	s.warp.seed = int(terrain["elev_seed"]) ^ 0x3a3a
+	# Volatility 0..100: how many tiles one patch of terrain spans
+	# (about 400 at 0, 100 at 50, 25 at 100), on every world size.
+	s._vol = float(prm.get("volatility", 50)) / 100.0
+	var patch := 400.0 * pow(25.0 / 400.0, s._vol)
+	var base := int(terrain["moist_seed"])
+	s._patch = patch
+	# Flavor = a random value per patch (cellular noise), so terrain comes in
+	# distinct patches rather than stripes. Patch edges are wobbled below.
+	for fl: FastNoiseLite in [s.flavor, s.flavor2]:
+		fl.noise_type = FastNoiseLite.TYPE_CELLULAR
+		fl.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+		fl.cellular_jitter = 1.0
+		fl.fractal_type = FastNoiseLite.FRACTAL_NONE
+	s.flavor.seed = base ^ 0x51
+	s.flavor.frequency = 1.0 / patch
+	s.flavor2.seed = base ^ 0x52
+	s.flavor2.frequency = 1.6 / patch
+	s.detail_e.seed = base ^ 0x53
+	s.detail_e.frequency = 1.0 / (patch * 1.3)
+	s.detail_m.seed = base ^ 0x54
+	s.detail_m.frequency = 1.0 / (patch * 1.6)
 
 
 # --- wrapping helpers -----------------------------------------------------------
@@ -262,6 +304,10 @@ func _climate(x: int, y: int) -> void:
 	_cold = absf(y / float(h) - 0.5) * 2.0 # 0 at the equator, 1 at the poles
 	_heat = 0.0
 	_lakes = 0.0
+	_theme = ""
+	if _v >= 3:
+		_e += _n(detail_e, x, y) * 0.05 * _vol
+		_m += _n(detail_m, x, y) * 0.30 * _vol
 	if _cont:
 		var r := _cont.nearest2(x, y)
 		var border := r.z - r.y
@@ -279,6 +325,8 @@ func _climate(x: int, y: int) -> void:
 			_cold += float(b.get("cold", 0.0)) * k
 			_heat = float(b.get("heat", 0.0)) * k
 			_lakes = float(b.get("lakes", 0.0)) * k
+			if k > 0.25:
+				_theme = _themes[int(r.x)]
 
 
 ## Elevation and moisture after region and continent effects (for thresholds).
@@ -292,33 +340,159 @@ func free_natural(x: int, y: int) -> String:
 	_climate(x, y)
 	if legacy:
 		return biome(_e, _m, _cold, t)
+	var fam := _family(x, y)
+	if _v < 3:
+		return _c[{"deep": "deep_water", "lake": "water", "river": "water", "beach": "sand", "desert": "sand"}.get(fam, fam)]
+	return _c[_refine(fam, x, y)]
+
+
+## Which kind of land a cell is: deep, water, lake, river, beach, desert,
+## grass, forest, hills, mountain, swamp or snow.
+func _family(x: int, y: int) -> String:
 	if _e < t["deep"]:
-		return _c["deep_water"]
+		return "deep"
 	if _e < t["water"]:
-		return _c["water"]
+		return "water"
 	if _e < t["sand"]:
-		return _c["sand"]
+		return "beach"
 	if _e > t["mountain"]:
-		return _c["mountain"]
+		return "mountain"
 	var out: String
 	if _e > t["hills"]:
-		out = _c["hills"]
+		out = "hills"
 	elif _cold + (_m - 0.5) * 0.12 > _snow_t: # wobbly snow line, not a ruler-straight one
-		out = _c["snow"]
+		out = "snow"
 	elif _m > t["swamp"] and _e < t["hills"] - 0.05:
-		out = _c["swamp"]
+		out = "swamp"
 	elif _m > t["wet"]:
-		out = _c["forest"]
+		out = "forest"
 	elif _m < t["dry"] and _cold < _heat_lim + _heat:
-		out = _c["sand"]
+		out = "desert"
 	else:
-		out = _c["grass"]
-	# Lakes and rivers cut through the land (not hills tops or beaches).
+		out = "grass"
+	# Lakes and rivers cut through the land (not hill tops or beaches).
 	if _lake_t - _lakes < 1.0 and _n(lake, x, y) > _lake_t - _lakes:
-		return _c["water"]
+		return "lake"
 	if _river_w > 0.0 and _e < t["hills"] + 0.02 and absf(_n(river, x, y)) < _river_w:
-		return _c["water"]
+		return "river"
 	return out
+
+
+## Picks one of the 60 terrain types (see tools/terrain_art.py) inside a
+## family, from warmth, wetness, the region's theme and two "flavor" noises
+## whose patch size is set by the Volatility slider.
+func _refine(fam: String, x: int, y: int) -> String:
+	var temp := 1.0 - _cold + _heat
+	var wob := _patch * 0.3
+	var wx := x + _n(detail_m, x, y) * wob
+	var wy := y + _n(detail_e, x, y) * wob
+	var f := clampf(0.5 + _n(flavor, wx, wy) * 0.5, 0.0, 1.0)
+	var g := clampf(0.5 + _n(flavor2, wy, wx) * 0.5, 0.0, 1.0)
+	var waste := _theme == "wastes"
+	match fam:
+		"deep":
+			return "pack_ice" if temp < 0.06 else "deep_water"
+		"water":
+			if temp < 0.12:
+				return "pack_ice"
+			return "reef" if temp > 0.7 and f > 0.72 else "water"
+		"lake":
+			if _theme == "swamp" or _m > float(t["swamp"]):
+				return "murky_water"
+			if waste and g > 0.6:
+				return "lava"
+			return "pack_ice" if temp < 0.1 else "lake"
+		"river":
+			return "pack_ice" if temp < 0.08 else "river"
+		"beach":
+			return "white_sand" if temp > 0.65 and f > 0.55 else "sand"
+		"desert":
+			if waste:
+				if g > 0.94:
+					return "lava"
+				return ["scorched_earth", "cracked_earth", "ash_waste", "badlands"][mini(int(f * 4.0), 3)]
+			if f < 0.4:
+				return "red_desert" if temp > 0.85 and g > 0.5 else "dunes"
+			if f < 0.55:
+				return "red_desert" if g > 0.4 else "dunes"
+			if f < 0.68:
+				return "cracked_earth"
+			if f < 0.8:
+				return "badlands"
+			return "gravel" if f < 0.9 else "salt_flats"
+		"grass":
+			if waste:
+				return ["blight", "ash_waste", "scorched_earth", "bone_field", "obsidian_field", "crystal_field"][mini(int(f * 4.0) + (2 if g > 0.75 else 0), 5)]
+			if g > 0.95:
+				return "crystal_field" if f > 0.5 else "bone_field"
+			if temp < 0.3:
+				return "steppe" if f < 0.4 else ("moor" if f < 0.7 else "heath")
+			if temp > 0.75:
+				return "savanna" if f < 0.45 else ("scrubland" if f < 0.7 else ("tall_grass" if f < 0.85 else "grass"))
+			if f < 0.35:
+				return "grass"
+			if f < 0.55:
+				return "meadow"
+			if f < 0.72:
+				return "tall_grass"
+			if f < 0.84:
+				return "flower_field"
+			return "heath" if g > 0.7 else "grass"
+		"forest":
+			if waste:
+				return "dead_forest"
+			if _theme == "swamp" and f > 0.6:
+				return "mushroom_forest"
+			if temp < 0.22:
+				return "snowy_pines"
+			if temp < 0.42:
+				return "pine_forest" if f < 0.6 else "birch_wood"
+			if temp > 0.78:
+				if f < 0.25:
+					return "bamboo"
+				return "palm_grove" if f > 0.8 else "jungle"
+			if f < 0.4:
+				return "forest"
+			if f < 0.6:
+				return "autumn_wood"
+			if f < 0.78:
+				return "birch_wood"
+			if f < 0.9:
+				return "pine_forest"
+			if g < 0.3:
+				return "dead_forest"
+			return "mushroom_forest" if g > 0.8 else "forest"
+		"hills":
+			if temp < 0.25:
+				return "snowy_hills"
+			if waste or f > 0.72:
+				return "rocky_hills"
+			if _m < 0.4 or (f > 0.55 and g < 0.4):
+				return "dry_hills"
+			return "highland" if f < 0.25 or g > 0.75 else "hills"
+		"mountain":
+			if temp < 0.3:
+				return "snow_peak"
+			if (waste and g > 0.6) or g > 0.97:
+				return "volcano"
+			if f > 0.72:
+				return "crags"
+			if temp > 0.7 and _m < 0.4 and g < 0.65:
+				return "red_mesa"
+			return "mountain"
+		"swamp":
+			if waste or g > 0.9:
+				return "poison_bog"
+			if temp > 0.78:
+				return "mangrove"
+			return "swamp" if f < 0.4 else ("marsh" if f < 0.7 else "bog")
+		"snow":
+			if f < 0.45:
+				return "snow"
+			if f < 0.7:
+				return "tundra"
+			return "snow_drifts" if f < 0.88 else "glacier"
+	return "grass"
 
 
 ## The natural terrain letter, including kept regions, ignoring roads and sites.
@@ -339,7 +513,7 @@ func tile(x: int, y: int) -> String:
 		return sites[c]
 	if is_road(c):
 		var n := natural(c.x, c.y)
-		if n == _c["deep_water"] or n == _c["water"]:
+		if _water_chars.has(n):
 			return _c["bridge"]
 		return _c["path"]
 	return natural(c.x, c.y)

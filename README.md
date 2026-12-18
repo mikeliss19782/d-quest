@@ -87,7 +87,7 @@ the pointer, its danger rank (R) and whether it is locked (L).
 
 | Command | What it does |
 | --- | --- |
-| **World** | Size (8 presets or custom), **Shape** (one world joined by land and bridges, or separate **Continents** linked by warp shrines, until ships arrive), **Edges** (wrap east-west like a globe, the default; wrap every edge; or hard edges with sea around them), and sliders for water, land size, coastline, mountains, hills, forest, desert, swamp, snow, heat, rivers, lakes, number of regions, start and top danger rank, towns, caves and enemy kinds. Then **Apply** with the same seed or a new one. Left/Right or clicking either half of a value changes it; Z/Enter or clicking a name lets you type a number. |
+| **World** | Size (8 presets or custom), **Shape** (one world joined by land and bridges, or separate **Continents** linked by warp shrines, until ships arrive), **Edges** (wrap east-west like a globe, the default; wrap every edge; or hard edges with sea around them), and sliders for water, land size, coastline, **volatility** (how fast the terrain changes as you walk), mountains, hills, forest, desert, swamp, snow, heat, rivers, lakes, number of regions, start and top danger rank, towns, caves and enemy kinds. Then **Apply** with the same seed or a new one. Left/Right or clicking `<` / `>` steps a value; Z/Enter or clicking the number opens the **number picker**: type the number, or click through ranges (0-49, 50-99... then the exact number), so any value is a few clicks away. |
 | **Regions** | Every named region (like "Crashell Swamp" or "The Ashen Wastes"). Pick one to rename it, change its theme (plains, forest, swamp, desert, tundra, highlands, wastes, lakelands; the land changes right away), set its **danger rank 1 to 50** (which monsters live there), **lock** it, choose whether a locked region stays at the **same spot** or **moves** when you reroll, **Save to Library**, or **Play Test here**. |
 | **Library** | Regions you saved. Add one to this world at its old spot or a new one; the world is rebuilt around it. Saved regions keep their exact land, towns and caves, in any world of any size. |
 | **Reroll** | A new world with a new seed, keeping your locked regions exactly as they are (their lore and the rest of the world change). Or reroll everything. |
@@ -96,6 +96,24 @@ the pointer, its danger rank (R) and whether it is locked (L).
 | **Undo** | Steps back, up to 10 times (also Ctrl+Z). |
 | **Save** | Saves the world to Saved Worlds. |
 | **More Tools** | What comes next: tile painting, placing towns/NPCs/chests/warps, town and dungeon editors, lore, races, enemies and items. |
+
+![Number picker: type a number, or click a range and then the number](docs/screenshots/number_picker.png)
+
+### Terrain
+
+There are **60 terrain types**, each drawn 8 ways; the game picks one look per tile from
+its position, so a big grassland never looks like one stamp repeated. They range from
+meadows, heath, moor, savanna and flower fields to pine, birch, autumn, jungle, bamboo,
+dead and mushroom forests, dunes, salt flats and badlands, rocky, dry and snowy hills,
+peaks, mesas, crags and volcanoes, marsh, bog, mangrove and poison bog, tundra and
+glaciers, reefs, pack ice and lava, and wastes of ash, obsidian, crystal and bone.
+Warmth, wetness and region themes decide which appear where (a Wastes region gets ash
+and dead forest, a hot coast gets palms and white sand). **Volatility** sets how big each
+patch is: at 0 one kind of land runs for hundreds of tiles; at 100 it changes every few
+dozen steps. It works the same on every world size, so huge worlds stay interesting.
+
+![Volatility 20 and 80 on a 64000 world](docs/screenshots/terrain.png)
+![All 60 terrain types, 8 looks each](docs/screenshots/terrain_atlas.png)
 
 Region libraries are plain JSON files in the user data folder under `library/regions/`,
 so you can copy them between computers or share them.
@@ -121,13 +139,13 @@ You can also change what the generators produce without touching code:
 | [`data/enemy_families.json`](data/enemy_families.json) | Monster families (human, beast, undead, ooze, dragonkin, vermin, elemental, demon, plant, construct, spirit, aquatic), their names, stats, abilities, habitats, elements and colors |
 | [`data/name_parts.json`](data/name_parts.json) | Syllables for place, person, monster, dark and holy names |
 | [`data/lore_templates.json`](data/lore_templates.json) | Story templates and word lists for summaries, history and prophecies |
-| [`data/tiles.json`](data/tiles.json) | Tile types: letter, picture, walkable or not, encounter rate |
+| [`data/tiles.json`](data/tiles.json) | Tile types: letter, pictures (8 looks for terrain), family, monster habitat, walkable or not, encounter rate. Generated with the art by `tools/make_placeholder_art.py` from the terrain list in `tools/terrain_art.py` |
 | [`data/region_themes.json`](data/region_themes.json) | Region themes: how each one changes the land, the words used for region names, map tint |
 
 ### Swapping in your own art
 
 The placeholder art lives in `assets/`. Replace `assets/tiles/overworld.png` (16×16
-tiles, 8 per row, in the order listed in `data/tiles.json`) or
+tiles, 32 per row; `data/tiles.json` says which cell each tile and each of its looks uses) or
 `assets/sprites/people.png` (one character per row: down, down, left, left, right,
 right, up, up). `tools/make_placeholder_art.py` is the script that drew the placeholders.
 Monster sprites are generated from each enemy's `sprite` data, so every new world gets
