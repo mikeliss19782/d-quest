@@ -1,0 +1,33 @@
+{
+  "_doc": "Spells, battle items and enemy ability effects. Edit freely: the battle engine reads everything from here. Spell 'type': damage, heal, sleep, ward, revive, escape. 'target': enemy, all_enemies, ally, party, fallen. 'power' is the base amount; the caster's level adds to it. Item 'effect': heal, mp, cure, wake, revive. Enemy abilities are matched by keyword (first match wins); anything not listed is a heavy single hit.",
+  "spells": {
+    "Heal":     {"mp": 3, "type": "heal",   "target": "ally",        "power": 28, "text": "Wounds close and color returns."},
+    "Spark":    {"mp": 2, "type": "damage", "target": "enemy",       "power": 12, "element": "thunder"},
+    "Firebolt": {"mp": 4, "type": "damage", "target": "enemy",       "power": 18, "element": "fire"},
+    "Frost":    {"mp": 5, "type": "damage", "target": "all_enemies", "power": 11, "element": "ice"},
+    "Sleep":    {"mp": 3, "type": "sleep",  "target": "all_enemies", "power": 55},
+    "Ward":     {"mp": 4, "type": "ward",   "target": "party",       "power": 3},
+    "Revive":   {"mp": 8, "type": "revive", "target": "fallen",      "power": 50},
+    "Smoke":    {"mp": 2, "type": "escape", "target": "party",       "power": 100}
+  },
+  "items": [
+    {"id": "bitterleaf",   "name": "Bitterleaf",    "effect": "heal",   "power": 30, "price": 8,   "description": "A sour herb. Restores about 30 HP."},
+    {"id": "blue_draught", "name": "Blue Draught",  "effect": "mp",     "power": 15, "price": 30,  "description": "Restores about 15 MP."},
+    {"id": "purge_salt",   "name": "Purge Salt",    "effect": "cure",   "power": 0,  "price": 10,  "description": "Cures poison."},
+    {"id": "wake_bell",    "name": "Wake Bell",     "effect": "wake",   "power": 0,  "price": 12,  "description": "Its ring wakes a sleeper."},
+    {"id": "ashen_plume",  "name": "Ashen Plume",   "effect": "revive", "power": 25, "price": 120, "description": "Brings a fallen ally back with a quarter of their HP."}
+  ],
+  "start_inventory": {"bitterleaf": 4, "purge_salt": 1, "wake_bell": 1},
+  "start_gold": 60,
+  "abilities": [
+    {"match": ["Breath", "Gust", "Sweep", "Swarm", "Splash", "Hellfire", "Spore", "Wail", "Tidal", "Overload", "Ink"], "effect": "group", "power": 0.7},
+    {"match": ["Howl", "Battle Cry", "Roar", "Taunt", "Dark Pact"], "effect": "buff", "power": 1.5},
+    {"match": ["Drain", "Absorb", "Sap"], "effect": "drain", "power": 1.0},
+    {"match": ["Steal"], "effect": "steal", "power": 1.0},
+    {"match": ["Web", "Root", "Haunt"], "effect": "sleep", "power": 40},
+    {"match": ["Poison", "Sting", "Acid"], "effect": "poison", "power": 0.9},
+    {"match": ["Curse", "Chill", "Bolt", "Laser", "Strike"], "effect": "magic", "power": 1.2},
+    {"match": ["Repair", "Regrow", "Mend"], "effect": "heal", "power": 0.25},
+    {"match": ["Phase", "Split"], "effect": "guard", "power": 1.0}
+  ]
+}

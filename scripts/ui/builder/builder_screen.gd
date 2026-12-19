@@ -7,6 +7,9 @@ extends Control
 ##                or a new one.
 ##   Regions    - every named region: rename, theme, danger rank 1-50, lock
 ##                (keep) at the same spot or a new one, save to the library.
+##   Battle     - battle rules: how often each camera view (first person,
+##                side, back) is used, encounter rate, rewards and what is
+##                lost when the party falls; try a battle in any view.
 ##   Library    - regions you saved; drop one into this world.
 ##   Reroll     - a new world around your locked regions, or all new.
 ##   Play Test  - walk the world from the spot you clicked on the map.
@@ -62,6 +65,7 @@ func _ready() -> void:
 	_menu = RetroMenu.new(_menu_items())
 	_menu.position = Vector2(208, 12)
 	_menu.custom_minimum_size = Vector2(110, 0)
+	(_menu.get_child(0) as Control).add_theme_constant_override("separation", 4)
 	_menu.chosen.connect(_on_command)
 	_menu.cancelled.connect(_ask_exit)
 	add_child(_menu)
@@ -77,7 +81,7 @@ func _ready() -> void:
 
 
 func _menu_items() -> Array:
-	return ["World", "Regions", "Library", "Reroll", "Play Test", "View:" + VIEW_NAMES[_map.mode],
+	return ["World", "Regions", "Battle", "Library", "Reroll", "Play Test", "View:" + VIEW_NAMES[_map.mode],
 		"Undo (%d)" % _undo.size(), "Save", "More Tools", "Exit"]
 
 
@@ -229,6 +233,8 @@ func _on_command(_i: int, item: String) -> void:
 		_open_world()
 	elif item == "Regions":
 		_open_regions()
+	elif item == "Battle":
+		_open_battle()
 	elif item == "Library":
 		_open_library()
 	elif item == "Reroll":
@@ -320,6 +326,40 @@ func _apply_options(values: Dictionary, new_seed: bool) -> void:
 		gd = WorldBuilder.rebuild(copy, s))
 	_show_world()
 	_flash("Built a %dx%d world." % [int(values["world_width"]), int(values["world_height"])])
+
+
+# --- Battle panel -------------------------------------------------------------------
+
+func _open_battle() -> void:
+	var values := BattleRules.of(gd)
+	var rows: Array = BattleRules.SETTINGS.duplicate()
+	for v: Dictionary in BattleViews.VIEWS:
+		rows.append({"key": "try_" + v["id"], "label": "Try a battle: " + v["label"], "kind": "action",
+			"help": "Play Test from the spot picked on the map and start a battle in this view right away."})
+	rows.append({"key": "back", "label": "Back", "kind": "action", "help": ""})
+	var panel := SettingsList.new(rows, values, BattleRules.HELP)
+	panel.title = "BATTLE RULES"
+	panel.max_visible = 10
+	panel.position = Vector2(4, 4)
+	panel.custom_minimum_size = Vector2(312, 232)
+	panel.changed.connect(_on_battle_changed.bind(values))
+	panel.action.connect(_on_battle_action)
+	panel.cancelled.connect(_pop)
+	_push(panel)
+
+
+func _on_battle_changed(key: String, v: Variant, values: Dictionary) -> void:
+	_save_undo()
+	values[key] = v
+	gd.data["battle_rules"] = values.duplicate()
+
+
+func _on_battle_action(key: String) -> void:
+	if key.begins_with("try_"):
+		await _close_all()
+		_play_test(key.trim_prefix("try_"))
+	else:
+		_pop()
 
 
 # --- Reroll -----------------------------------------------------------------------
@@ -522,7 +562,8 @@ func _on_library_delete(_k: int, c: String, e: Dictionary) -> void:
 
 # --- Play Test --------------------------------------------------------------------
 
-func _play_test() -> void:
+## battle_view = start a battle in that view as soon as the test begins.
+func _play_test(battle_view: String = "") -> void:
 	var ow := gd.get_map("overworld")
 	var start: Dictionary = gd.data["world"]["start"]
 	var spot := Vector2i(int(start["x"]), int(start["y"]))
@@ -532,7 +573,10 @@ func _play_test() -> void:
 			_dialog("No walkable land near that spot. Pick another spot on the map.", ["OK"])
 			return
 		spot = found
-	play_test.emit(gd, {"map": "overworld", "x": spot.x, "y": spot.y})
+	var test_at := {"map": "overworld", "x": spot.x, "y": spot.y}
+	if battle_view != "":
+		test_at["battle"] = battle_view
+	play_test.emit(gd, test_at)
 
 
 func _walkable_near(ow: Dictionary, c: Vector2i) -> Vector2i:

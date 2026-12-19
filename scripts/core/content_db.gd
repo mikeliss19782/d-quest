@@ -35,6 +35,18 @@ static func lore_templates() -> Dictionary:
 	return load_json("res://data/lore_templates.json")
 
 
+## Spells, battle items and enemy ability effects (data/battle.json).
+static func battle() -> Dictionary:
+	return load_json("res://data/battle.json")
+
+
+static func item_def(id: String) -> Dictionary:
+	for it: Dictionary in battle().get("items", []):
+		if it["id"] == id:
+			return it
+	return {}
+
+
 ## Tile lookup tables built once from tiles.json.
 static var _by_char: Dictionary = {}
 static var _by_id: Dictionary = {}

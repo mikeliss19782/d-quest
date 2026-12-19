@@ -22,6 +22,8 @@ func _init() -> void:
 	_test_huge_world()
 	_test_terrain_variety()
 	_test_number_picker()
+	_test_battles()
+	_test_battle_views()
 	print("Done in %d ms, %d failure(s)." % [Time.get_ticks_msec() - t0, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -423,3 +425,151 @@ func _test_number_picker() -> void:
 	p._submit_typed()
 	check(got[0] == 128000, "typed numbers are kept within range")
 	p.free()
+
+
+func _battle_world(s: int) -> GameData:
+	var gd := GameGenerator.generate(s)
+	PartyState.ensure(gd)
+	return gd
+
+
+func _fight(gd: GameData, group: Array, seed_v: int, boss := false, cmd := {"act": "attack", "target": 0}) -> BattleEngine:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var eng := BattleEngine.new(gd, group, rng, boss)
+	for r in 80:
+		if eng.outcome != "":
+			break
+		var cmds: Array = []
+		for h: Dictionary in eng.heroes:
+			cmds.append(cmd.duplicate())
+		eng.run_round(cmds)
+	return eng
+
+
+func _test_battles() -> void:
+	print("Battles: turns, rewards, magic, items, running, death penalty")
+	var gd := _battle_world(4242)
+	var weak: Dictionary = gd.data["enemies"][0]
+	var log_a := JSON.stringify(_fight(_battle_world(4242), [weak, weak], 9).heroes)
+	var log_b := JSON.stringify(_fight(_battle_world(4242), [weak, weak], 9).heroes)
+	check(log_a == log_b, "same seed, same battle")
+
+	var eng := _fight(gd, [weak, weak], 3)
+	check(eng.outcome in ["win", "lose"], "a fight against two %ss ends (%s, %d rounds)" % [weak["name"], eng.outcome, eng.round_no])
+
+	# Strong party: always wins, gets the rewards, and levels up.
+	gd = _battle_world(4242)
+	for c: Dictionary in gd.data["characters"]:
+		if c.has("stats"):
+			c["stats"]["atk"] = 500
+			c["stats"]["agi"] = 500
+	var gold0 := int(gd.data["party"]["gold"])
+	var big := weak.duplicate(true)
+	big["xp"] = 400
+	eng = _fight(gd, [big, big, big], 5)
+	check(eng.outcome == "win", "strong party wins")
+	var r := eng.claim_rewards()
+	check(int(gd.data["party"]["gold"]) == gold0 + int(r["gold"]) and int(r["gold"]) > 0, "gold added (%d)" % r["gold"])
+	check(int(gd.get_character("hero")["level"]) > 1, "hero leveled up to %d" % gd.get_character("hero")["level"])
+	check(int(gd.data["party"]["members"][0]["xp"]) == int(r["xp"]), "XP recorded")
+
+	# XP rate 0 gives no XP.
+	gd = _battle_world(4242)
+	gd.data["battle_rules"] = {"xp_rate": 0}
+	for c: Dictionary in gd.data["characters"]:
+		if c.has("stats"):
+			c["stats"]["atk"] = 500
+	eng = _fight(gd, [weak], 5)
+	check(eng.claim_rewards()["xp"] == 0, "XP gain 0% gives no XP")
+
+	# Magic and items.
+	gd = _battle_world(4242)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	eng = BattleEngine.new(gd, [weak], rng)
+	var hero: Dictionary = eng.heroes[0]
+	hero["hp"] = 1
+	hero["spells"] = ["Heal"]
+	hero["mp"] = 10
+	var mp0 := int(hero["mp"])
+	eng.foes[0]["atk"] = 0
+	eng.run_round([{"act": "spell", "spell": "Heal", "target": 0}, {}, {}, {}])
+	check(int(hero["hp"]) > 1 and int(hero["mp"]) == mp0 - 3, "Heal restores HP and costs 3 MP")
+	var fallen: Dictionary = eng.heroes[1]
+	fallen["hp"] = 0
+	var plumes := 1
+	PartyState.add_item(gd, "ashen_plume", plumes)
+	eng.run_round([{"act": "item", "item": "ashen_plume", "target": 1}, {}, {}, {}])
+	check(int(fallen["hp"]) > 0 and not gd.data["party"]["inventory"].has("ashen_plume"), "Ashen Plume revives and is used up")
+	var leaves := int(gd.data["party"]["inventory"].get("bitterleaf", 0))
+	eng.run_round([{"act": "item", "item": "bitterleaf", "target": 0}, {}, {}, {}])
+	check(int(gd.data["party"]["inventory"].get("bitterleaf", 0)) == leaves - 1, "Bitterleaf is used up")
+
+	# Running: easy with 100%, never from a boss.
+	var fled := 0
+	for i in 10:
+		gd = _battle_world(4242)
+		gd.data["battle_rules"] = {"run_chance": 100}
+		if _fight(gd, [weak], 100 + i, false, {"act": "run"}).outcome == "fled":
+			fled += 1
+	check(fled >= 7, "Run at 100%% works most of the time (%d/10)" % fled)
+	gd = _battle_world(4242)
+	gd.data["battle_rules"] = {"run_chance": 100}
+	eng = _fight(gd, [gd.data["enemies"].back()], 7, true, {"act": "run"})
+	check(eng.outcome != "fled", "can't run from a boss (%s)" % eng.outcome)
+	check(int(eng.foes[0]["max_hp"]) > int(gd.data["enemies"].back()["stats"]["hp"]), "bosses are tougher than the same monster")
+
+	# Losing: default rules take half the gold and restore the party.
+	gd = _battle_world(4242)
+	gd.data["party"]["gold"] = 101
+	var strong: Dictionary = gd.data["enemies"].back()
+	eng = _fight(gd, [strong, strong, strong], 11, false, {"act": "defend"})
+	check(eng.outcome == "lose", "a weak party loses to three %ss" % strong["name"])
+	eng.write_back()
+	var lines := PartyState.apply_death_penalty(gd, BattleRules.of(gd), rng)
+	check(int(gd.data["party"]["gold"]) == 51, "default death penalty: half the gold (101 -> 51)")
+	var m0: Dictionary = gd.data["party"]["members"][0]
+	check(int(m0["hp"]) == int(gd.get_character("hero")["stats"]["hp"]), "party restored after waking")
+	gd.data["party"]["gold"] = 100
+	gd.data["party"]["inventory"] = {"bitterleaf": 10}
+	PartyState.apply_death_penalty(gd, {"death_gold": 0, "death_items": 100, "death_xp": 0}, rng)
+	check(int(gd.data["party"]["gold"]) == 100 and gd.data["party"]["inventory"].is_empty(), "custom penalty: keep gold, lose all items")
+	check(not lines.is_empty(), "penalty explains what was lost")
+
+	# Encounter groups respect Max foes.
+	gd = _battle_world(4242)
+	var ow := gd.get_map("overworld")
+	var grng := RandomNumberGenerator.new()
+	var biggest := 0
+	var start: Dictionary = gd.data["world"]["start"]
+	for i in 200:
+		var g := EncounterGen.pick_group(gd, ow, int(start["x"]), int(start["y"]), grng, 3)
+		biggest = maxi(biggest, g.size())
+	check(biggest >= 2 and biggest <= 3, "groups of up to Max foes (largest %d of 3)" % biggest)
+
+
+func _test_battle_views() -> void:
+	print("Battle views follow the builder's shares")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var counts := {"first_person": 0, "side": 0, "back": 0}
+	var rules := BattleRules.defaults()
+	for i in 2000:
+		counts[BattleViews.pick(rules, rng)] += 1
+	check(absi(counts["first_person"] - 1000) < 120 and absi(counts["side"] - 600) < 100 and absi(counts["back"] - 400) < 100,
+		"50/30/20 shares: %s" % str(counts))
+	rules["view_back"] = 0
+	var any_back := false
+	for i in 500:
+		any_back = any_back or BattleViews.pick(rules, rng) == "back"
+	check(not any_back, "a view at 0% never shows up")
+	check(BattleViews.pick({"view_first_person": 0, "view_side": 0, "view_back": 0}, rng) == "first_person", "all at 0 falls back to first person")
+	var rot: Array = []
+	for i in 4:
+		rot.append(BattleViews.pick({"view_first_person": 10, "view_side": 0, "view_back": 90, "view_order": "rotate"}, rng, i))
+	check(rot == ["first_person", "back", "first_person", "back"], "rotate takes turns, skipping 0%%: %s" % str(rot))
+	for v: Dictionary in BattleViews.VIEWS:
+		var view := BattleViews.make(v["id"])
+		check(view is BattleView and v["rule"] in BattleRules.defaults(), "view %s exists with a share setting" % v["id"])
+		view.free()

@@ -71,7 +71,7 @@ static func build(rng: RandomNumberGenerator, gd: GameData, site: Dictionary, de
 		"npcs": [{
 			"id": "guardian", "name": boss["name"], "x": far.x, "y": far.y, "sprite": 7, "role": "boss",
 			"enemy": boss["id"], "wander": false, "quest": "",
-			"dialog": ["The %s guards this place. It attacks!" % boss["name"], "(Battles arrive in the next step of the build.)"],
+			"dialog": ["The %s guards this place. It attacks!" % boss["name"]],
 		}],
 		"entry": {"x": start.x, "y": start.y},
 		"exit": null,

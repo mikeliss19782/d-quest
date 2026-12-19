@@ -11,6 +11,11 @@ extends Node2D
 ##
 ## Play Test mode (started from the builder) drops you at any spot and the
 ## menu offers "Back to Builder" instead of saving.
+##
+## Battles: random encounters (and talking to a dungeon guardian) open a
+## BattleScreen on top. If the whole party falls, the world's battle rules
+## decide what is lost and where the party wakes up. Inns rest the party,
+## chapels raise fallen companions and item shops sell battle items.
 
 signal quit_to_title
 signal back_to_builder
@@ -62,6 +67,9 @@ var _codex: Codex
 var _status := PanelContainer.new()
 var _status_label := RetroTheme.label("")
 var _menu_button: Control
+var _root: Control
+var _battle: BattleScreen
+var _shop: RetroMenu
 
 
 func _init(p_gd: GameData, p_test_start: Dictionary = {}) -> void:
@@ -88,6 +96,12 @@ func _ready() -> void:
 	if not test_start.is_empty():
 		start = test_start
 	load_map(start["map"], Vector2i(start["x"], start["y"]))
+	if test_start.has("battle"):
+		var group := EncounterGen.pick_group(gd, map, player_cell.x, player_cell.y, _rng, int(BattleRules.of(gd)["max_foes"]), EncounterGen.party_level(gd))
+		if group.is_empty() and not gd.data["enemies"].is_empty():
+			group = [gd.data["enemies"][0]]
+		if not group.is_empty():
+			start_battle(group, "", str(test_start["battle"]))
 
 
 func _build_tileset() -> TileSet:
@@ -114,6 +128,7 @@ func _setup_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = RetroTheme.get_theme()
 	_ui.add_child(root)
+	_root = root
 
 	_dialog.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_dialog.offset_left = 8
@@ -146,9 +161,9 @@ func _setup_ui() -> void:
 	root.add_child(mb)
 	_menu_button = mb
 
-	var items := ["Codex", "Save", "Title Screen", "Quit Game", "Close"]
+	var items := ["Party", "Codex", "Save", "Title Screen", "Quit Game", "Close"]
 	if not test_start.is_empty():
-		items = ["Codex", "Back to Builder", "Quit Game", "Close"]
+		items = ["Party", "Codex", "Back to Builder", "Quit Game", "Close"]
 	_menu = RetroMenu.new(items)
 	_menu.position = Vector2(176 if not test_start.is_empty() else 196, 8)
 	_menu.visible = false
@@ -186,7 +201,12 @@ func load_map(id: String, cell: Vector2i) -> void:
 	_npc_nodes.clear()
 	_npc_cells.clear()
 	_npc_facing.clear()
+	var party := PartyState.ensure(gd)
+	if map.get("type", "") == "town":
+		party["last_town"] = id
 	for npc: Dictionary in map.get("npcs", []):
+		if _is_defeated(npc):
+			continue
 		var s := Sprite2D.new()
 		s.texture = _people
 		s.region_enabled = true
@@ -332,10 +352,15 @@ func _npc_data(id: String) -> Dictionary:
 	return {}
 
 
+## Bosses stay beaten (saved in the party state as "map:npc").
+func _is_defeated(npc: Dictionary) -> bool:
+	return "%s:%s" % [map_id, npc["id"]] in PartyState.ensure(gd).get("defeated", [])
+
+
 # --- per-frame -----------------------------------------------------------------
 
 func _ui_busy() -> bool:
-	return _dialog.is_open() or _menu.visible or _codex.visible
+	return _dialog.is_open() or _menu.visible or _codex.visible or _battle != null or _shop != null
 
 
 func _process(delta: float) -> void:
@@ -390,6 +415,8 @@ func _update_sprites() -> void:
 	_player.region_rect = Rect2(Vector2((facing * 2 + frame) * TILE, 0), Vector2(TILE, TILE))
 	for id: String in _npc_nodes:
 		var n := _npc_data(id)
+		if n.is_empty():
+			continue
 		var f: int = _npc_facing.get(id, 0)
 		(_npc_nodes[id] as Sprite2D).region_rect = Rect2(Vector2((f * 2 + frame) * TILE, int(n.get("sprite", 1)) * TILE), Vector2(TILE, TILE))
 
@@ -430,18 +457,83 @@ func _on_step_done() -> void:
 
 func _maybe_encounter() -> bool:
 	var tile: Dictionary = ContentDB.tile_by_char(GameData.tile_at(map, player_cell.x, player_cell.y))
-	if _rng.randf() >= float(tile.get("encounter", 0.0)):
+	var rules := BattleRules.of(gd)
+	if _rng.randf() >= float(tile.get("encounter", 0.0)) * int(rules["encounter_rate"]) / 100.0:
 		return false
-	var e := EncounterGen.pick_enemy(gd, map, player_cell.x, player_cell.y, _rng)
-	if e.is_empty():
+	var group := EncounterGen.pick_group(gd, map, player_cell.x, player_cell.y, _rng, int(rules["max_foes"]), EncounterGen.party_level(gd))
+	if group.is_empty():
 		return false
-	var tex := EnemySpriteGen.make_texture(e["sprite"])
-	var big := ImageTexture.create_from_image(_scaled(tex.get_image(), 3))
-	_dialog.show_lines([
-		"%s blocks your path! (Lv%d %s)" % [e["name"], e["level"], e["family"]],
-		"[color=#7c7c7c]The battle screen is the next step of the build. The monster slinks away.[/color]",
-	], "", big)
+	start_battle(group)
 	return true
+
+
+# --- battles -------------------------------------------------------------------
+
+## Opens the battle screen over the world. boss_npc = the guardian's NPC id.
+func start_battle(group: Array, boss_npc: String = "", view: String = "") -> void:
+	var here := _norm(player_cell)
+	_battle = BattleScreen.new(gd, group, _rng, {
+		"boss": boss_npc != "",
+		"view": view,
+		"scene": BattleBackdrop.kind_for(map, here.x, here.y),
+		"seed": here.x * 92821 + here.y * 68917,
+	})
+	_battle.finished.connect(_on_battle_finished.bind(boss_npc))
+	_root.add_child(_battle)
+
+
+func _on_battle_finished(outcome: String, boss_npc: String) -> void:
+	if _battle:
+		_battle.queue_free()
+	_battle = null
+	if outcome == "win" and boss_npc != "":
+		var party := PartyState.ensure(gd)
+		party["defeated"].append("%s:%s" % [map_id, boss_npc])
+		var nm: String = _npc_data(boss_npc).get("name", "The guardian")
+		if _npc_nodes.has(boss_npc):
+			(_npc_nodes[boss_npc] as Node).queue_free()
+			_npc_nodes.erase(boss_npc)
+			_npc_cells.erase(boss_npc)
+		_dialog.show_lines(["%s is no more. The way is clear." % nm])
+	elif outcome == "lose":
+		var lines := PartyState.apply_death_penalty(gd, BattleRules.of(gd), _rng)
+		var wake := _wake_spot()
+		load_map(wake["map"], Vector2i(wake["x"], wake["y"]))
+		_dialog.show_lines([wake["text"]] + lines)
+
+
+## Where the party wakes after falling, per the world's battle rules.
+func _wake_spot() -> Dictionary:
+	var rules := BattleRules.of(gd)
+	var start: Dictionary = gd.data["world"]["start"]
+	var castle := {"map": start["map"], "x": int(start["x"]), "y": int(start["y"]), "text": "You wake at the castle, battered but alive."}
+	var where: String = rules["death_return"]
+	if where == "castle":
+		return castle
+	var town_id: String = PartyState.ensure(gd).get("last_town", "")
+	if town_id == "" or gd.get_map(town_id).is_empty():
+		for s: Dictionary in gd.get_map("overworld").get("sites", []):
+			if s["kind"] == "town":
+				town_id = s["map"]
+				break
+	var town := gd.get_map(town_id)
+	if town.is_empty():
+		return castle
+	var spot := Vector2i(int(town["entry"]["x"]), int(town["entry"]["y"]))
+	var roles: Array = town.get("npcs", []).map(func(n: Dictionary) -> String: return n.get("role", ""))
+	if not roles.has("shop:" + where):
+		# No chapel in this town: the inn will do (and the other way round).
+		where = "inn" if where == "church" else "church"
+	for n: Dictionary in town.get("npcs", []):
+		if n.get("role", "") == "shop:" + where:
+			# The keeper stands behind a counter; wake in front of it.
+			for dy: int in [2, -2]:
+				var c := Vector2i(int(n["x"]), int(n["y"]) + dy)
+				if ContentDB.is_walkable_char(GameData.tile_at(town, c.x, c.y)):
+					spot = c
+					break
+	var place := "chapel" if where == "church" else "inn"
+	return {"map": town_id, "x": spot.x, "y": spot.y, "text": "You wake in the %s of %s, battered but alive." % [place, town["name"]]}
 
 
 func _scaled(img: Image, k: int) -> Image:
@@ -578,12 +670,104 @@ func _talk() -> void:
 		return
 	var npc := _npc_data(id)
 	_npc_facing[id] = _dir_to_facing(-d)
-	_dialog.show_lines(npc.get("dialog", ["..."]), str(npc.get("name", "")))
+	var lines: Array = npc.get("dialog", ["..."]).filter(func(l: String) -> bool: return not "next step of the build" in l)
+	match npc.get("role", ""):
+		"boss":
+			var e := gd.get_enemy(npc.get("enemy", ""))
+			_dialog.show_lines(lines, str(npc.get("name", "")))
+			if not e.is_empty():
+				_dialog.finished.connect(start_battle.bind([e], id), CONNECT_ONE_SHOT)
+			return
+		"shop:inn":
+			lines = lines + [_rest_at_inn(lines)]
+		"shop:church":
+			var n := PartyState.revive_fallen(gd)
+			lines = lines + ["%d companion%s rise%s, restored." % [n, "" if n == 1 else "s", "s" if n == 1 else ""] if n > 0 else "Your companions are well. Go in peace."]
+		"shop:items":
+			_dialog.show_lines(lines, str(npc.get("name", "")))
+			_dialog.finished.connect(_open_item_shop, CONNECT_ONE_SHOT)
+			return
+	_dialog.show_lines(lines, str(npc.get("name", "")))
+
+
+## Inn: pay the price in the keeper's greeting to rest the whole party.
+func _rest_at_inn(lines: Array) -> String:
+	var price := 10
+	var re := RegEx.create_from_string("(\\d+) gold")
+	for l: String in lines:
+		var m := re.search(l)
+		if m:
+			price = int(m.get_string(1))
+	var party := PartyState.ensure(gd)
+	if int(party["gold"]) < price:
+		return "You can't afford a room (you have %d gold)." % int(party["gold"])
+	party["gold"] = int(party["gold"]) - price
+	PartyState.restore_all(gd)
+	return "You sleep soundly. Everyone is rested. (-%d gold)" % price
+
+
+func _open_item_shop() -> void:
+	var its: Array = ContentDB.battle().get("items", [])
+	var rows: Array = its.map(func(it: Dictionary) -> String: return "%s%4dG" % [str(it["name"]).rpad(14), int(it["price"])])
+	rows.append("Done")
+	_shop = RetroMenu.new(rows, true)
+	_shop.position = Vector2(60, 40)
+	_shop.chosen.connect(_on_shop_buy.bind(its))
+	_shop.cancelled.connect(_close_shop)
+	_root.add_child(_shop)
+	_update_shop_header()
+
+
+func _update_shop_header() -> void:
+	_shop.set_header("BUY?   You have %dG" % int(PartyState.ensure(gd)["gold"]))
+
+
+func _on_shop_buy(i: int, _item: String, its: Array) -> void:
+	if i >= its.size():
+		_close_shop()
+		return
+	var it: Dictionary = its[i]
+	var party := PartyState.ensure(gd)
+	if int(party["gold"]) < int(it["price"]):
+		_shop.set_header("Not enough gold!")
+		return
+	party["gold"] = int(party["gold"]) - int(it["price"])
+	PartyState.add_item(gd, it["id"])
+	_update_shop_header()
+
+
+func _close_shop() -> void:
+	_shop.queue_free()
+	await get_tree().process_frame
+	_shop = null
+
+
+## The Party page of the menu: levels, HP, MP, gold and the bag.
+func party_lines() -> Array:
+	var party := PartyState.ensure(gd)
+	var pages: Array = []
+	var t := ""
+	for i in party["members"].size():
+		var m: Dictionary = party["members"][i]
+		var c := gd.get_character(m["id"])
+		var s: Dictionary = c["stats"]
+		t += "%s Lv%d %s\n HP %d/%d  MP %d/%d%s\n" % [c["name"], int(c.get("level", 1)), c.get("class", ""),
+			int(m["hp"]), int(s["hp"]), int(m["mp"]), int(s["mp"]), "  (fallen)" if int(m["hp"]) <= 0 else ""]
+		if i % 2 == 1 or i == party["members"].size() - 1:
+			pages.append(t.strip_edges())
+			t = ""
+	var bag: Array = []
+	var inv: Dictionary = party["inventory"]
+	for id: String in inv:
+		bag.append("%s x%d" % [ContentDB.item_def(id).get("name", id), int(inv[id])])
+	return pages + ["Gold: %d\nBag: %s" % [int(party["gold"]), ", ".join(bag) if not bag.is_empty() else "empty"]]
 
 
 func _on_menu(_i: int, item: String) -> void:
 	_menu.visible = false
 	match item:
+		"Party":
+			_dialog.show_lines(party_lines())
 		"Codex":
 			_codex.visible = true
 		"Save":
