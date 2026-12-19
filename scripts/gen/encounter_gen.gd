@@ -83,3 +83,45 @@ static func pick_enemy(gd: GameData, map: Dictionary, x: int, y: int, rng: Rando
 	if pool.is_empty():
 		return {}
 	return SeedUtil.pick(rng, pool)
+
+
+## A whole group for one battle: the first monster from pick_enemy, then up
+## to max_foes - 1 more, often the same kind. Big monsters come in smaller groups.
+## p_party_level keeps a fresh party from meeting a crowd of strong monsters:
+## the group's levels add up to at most twice the party's level + 3.
+static func pick_group(gd: GameData, map: Dictionary, x: int, y: int, rng: RandomNumberGenerator, max_foes: int, p_party_level: int = 99) -> Array:
+	var first := pick_enemy(gd, map, x, y, rng)
+	if first.is_empty():
+		return []
+	# Re-roll a monster far above the party a couple of times (it can still turn up).
+	for _try in 2:
+		if int(first.get("level", 1)) <= p_party_level * 2 + 3:
+			break
+		first = pick_enemy(gd, map, x, y, rng)
+	var big: bool = first.get("family", "") in ["dragon", "construct", "demon"]
+	var cap := mini(max_foes, 2 if big else max_foes)
+	var n := 1
+	while n < cap and rng.randf() < 0.45:
+		n += 1
+	var group: Array = [first]
+	var budget := maxi(int(first.get("level", 1)), p_party_level * 2 + 3)
+	var used := int(first.get("level", 1))
+	for i in n - 1:
+		var e: Dictionary = first if rng.randf() < 0.6 else pick_enemy(gd, map, x, y, rng)
+		if e.is_empty():
+			e = first
+		if used + int(e.get("level", 1)) > budget:
+			break
+		used += int(e.get("level", 1))
+		group.append(e)
+	return group
+
+
+## Average level of the party (for pick_group).
+static func party_level(gd: GameData) -> int:
+	var t := 0
+	var n := 0
+	for m: Dictionary in PartyState.ensure(gd)["members"]:
+		t += int(gd.get_character(m["id"]).get("level", 1))
+		n += 1
+	return maxi(1, t / maxi(1, n))

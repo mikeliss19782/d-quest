@@ -187,3 +187,27 @@ exact land can be rebuilt anywhere without storing tiles.
   "x": 400, "y": 120           // where its center goes in the new world
 }
 ```
+
+## Battle rules and the party
+
+Battle settings (builder → **Battle**) are stored under `battle_rules`; missing keys use the
+defaults in `scripts/battle/battle_rules.gd`. Spells, battle items and enemy ability effects
+are in `data/battle.json`.
+
+```jsonc
+"battle_rules": {
+  "view_first_person": 50, "view_side": 30, "view_back": 20,  // shares of battles per camera view
+  "view_order": "random" | "rotate",
+  "encounter_rate": 100, "max_foes": 4, "xp_rate": 100, "gold_rate": 100, "run_chance": 50,
+  "death_gold": 50, "death_xp": 0, "death_items": 0,          // % lost when the whole party falls
+  "death_return": "church" | "inn" | "castle"
+},
+"party": {                                   // created on the first step into the world
+  "members": [{"id": "hero", "hp": 22, "mp": 7, "xp": 0, "status": {"poison": true}}],
+  "gold": 60, "inventory": {"bitterleaf": 4},
+  "last_town": "town_2", "defeated": ["cave_3:guardian"], "battles": 12
+}
+```
+
+Enemies may also carry `"drops": [{"item": "blue_draught", "chance": 0.1}]`; without it, a
+win has a 1 in 8 chance of a random item.
